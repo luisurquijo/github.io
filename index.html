@@ -3,53 +3,44 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#000000">
   <title>Luis Urquijo Elguezabal</title>
+  <link rel="canonical" href="https://urquijoelg.com/">
   <link rel="icon" type="image/png" sizes="1254x1254" href="/favicon.png">
   <link rel="shortcut icon" href="/favicon.ico">
-  <style>
-    html, body {
-      margin: 0;
-      background: #fff;
-      color: #000;
-    }
-
-    main {
-      min-height: 100vh;
-      min-height: 100svh;
-      display: grid;
-      place-items: center;
-    }
-
-    h1 {
-      width: 70vw;
-      margin: 0;
-      font-weight: 400;
-    }
-
-    svg {
-      display: block;
-      width: 100%;
-      height: auto;
-      overflow: visible;
-    }
-
-    text {
-      fill: #000;
-      font-family: "Arial Narrow", "Liberation Sans Narrow", Arial, sans-serif;
-      font-size: 320px;
-      font-weight: 400;
-    }
-  </style>
+  <link rel="preconnect" href="https://use.typekit.net" crossorigin>
+  <link rel="stylesheet" href="https://use.typekit.net/jwq6bxx.css">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./main.js" defer></script>
 </head>
 <body>
-  <main>
-    <h1 aria-label="urquijoelg">
-      <svg viewBox="0 0 1000 400" aria-hidden="true" focusable="false">
-        <text x="500" y="200" text-anchor="middle" dominant-baseline="central"
-          textLength="1000" lengthAdjust="spacingAndGlyphs">urquijoelg</text>
-      </svg>
-    </h1>
+  <header class="site-header">
+    <h1><a href="./">luis urquijo elguezabal</a></h1>
+  </header>
+
+  <main id="map" aria-label="Mapa de calles de Monterrey a Montemorelos">
+    <canvas id="street-map" aria-hidden="true"></canvas>
+    <canvas id="color-map" aria-hidden="true"></canvas>
+    <p id="map-status" class="map-status" role="status">Cargando mapa…</p>
+    <div id="project-points" aria-label="Proyectos"></div>
   </main>
+
+  <aside id="about-panel" class="about-panel" role="region"
+    aria-labelledby="about-title" hidden>
+    <h2 id="about-title">luis urquijo elguezabal</h2>
+    <p>Semblanza próximamente.</p>
+  </aside>
+
+  <button id="about-toggle" class="about-toggle" type="button"
+    aria-expanded="false" aria-controls="about-panel" aria-label="Abrir semblanza">
+    <span aria-hidden="true"></span>
+  </button>
+
+  <footer class="map-credit">
+    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+    <span aria-hidden="true"> / </span>
+    <a href="https://download.geofabrik.de/north-america/mexico.html" target="_blank" rel="noopener">Geofabrik</a>
+  </footer>
 </body>
 </html>
