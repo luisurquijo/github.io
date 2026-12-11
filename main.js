@@ -11,6 +11,19 @@
   const languageSwitch = document.getElementById('language-switch');
   const languageButtons = [...languageSwitch.querySelectorAll('[data-language]')];
   const biographyParagraphs = [...panel.querySelectorAll('p')];
+  const projectContainer = document.getElementById('project-points');
+  const projects = [
+    { id: 'parte-aguas', title: 'parte.aguas', latitude: 25 + 10 / 60 + 5.3 / 3600,
+      longitude: -(99 + 53 / 60 + 34.7 / 3600), coordinates: '25°10′05.3″N 99°53′34.7″W' },
+    { id: 'centro-cultural', title: 'centro cultural santa catarina', latitude: 25 + 40 / 60 + 14.5 / 3600,
+      longitude: -(100 + 24 / 60 + 56.3 / 3600), coordinates: '25°40′14.5″N 100°24′56.3″W' },
+    { id: 'rio-amazonas', title: 'rio amazonas 132', latitude: 25 + 39 / 60 + 37.3 / 3600,
+      longitude: -(100 + 21 / 60 + 56.6 / 3600), coordinates: '25°39′37.3″N 100°21′56.6″W' }
+  ];
+  let projectFrame = 0;
+  let projectPreviousTime = 0;
+  let pinnedProject = null;
+  let lensPatch = null;
   const messages = {
     en: {
       map: 'Street map from Monterrey to Montemorelos', projects: 'Projects',
@@ -109,6 +122,7 @@
       ((x - center[0]) * cosine - (y - center[1]) * sine) * scale + width / 2,
       ((x - center[0]) * sine + (y - center[1]) * cosine) * scale + height / 2
     ];
+    for (const item of projects) item.screen = screen(...project(item.longitude, item.latitude));
     const white = base.getContext('2d', { alpha: false });
     base.width = Math.round(width * ratio);
     base.height = Math.round(height * ratio);
@@ -171,6 +185,20 @@
       white.stroke(paintPath);
     }
     if (pointer && distortionStrength > 0) drawLens();
+    scheduleProjects();
+  }
+
+  function warpMapPoint(x, y, radius) {
+    if (!pointer || !distortionStrength) return [x, y];
+    const dx = x - pointer[0], dy = y - pointer[1];
+    const distance = Math.hypot(dx, dy);
+    if (distance >= radius || distance === 0) return [x, y];
+    const position = distance / radius * 1024;
+    const index = Math.min(1023, Math.floor(position));
+    const fraction = position - index;
+    const destination = warpLookup[index] * (1 - fraction) + warpLookup[index + 1] * fraction;
+    const factor = 1 + (destination * radius / distance - 1) * distortionStrength;
+    return [pointer[0] + dx * factor, pointer[1] + dy * factor];
   }
 
   function drawLens() {
@@ -194,18 +222,7 @@
         for (const id of roadGrid.get(`${column},${row}`) || []) candidates.add(id);
       }
     }
-    const warp = (x, y) => {
-      const dx = x - centerX, dy = y - centerY;
-      const distance = Math.hypot(dx, dy);
-      if (distance >= radius || distance === 0) return [x, y];
-      const position = distance / radius * 1024;
-      const index = Math.min(1023, Math.floor(position));
-      const fraction = position - index;
-      const destination = warpLookup[index] * (1 - fraction) + warpLookup[index + 1] * fraction;
-      const fullFactor = destination * radius / distance;
-      const factor = 1 + (fullFactor - 1) * distortionStrength;
-      return [centerX + dx * factor, centerY + dy * factor];
-    };
+    const warp = (x, y) => warpMapPoint(x, y, radius);
     context.setTransform(ratio, 0, 0, ratio, -left * ratio, -top * ratio);
     context.clearRect(left, top, size / ratio, size / ratio);
     context.save();
@@ -287,9 +304,12 @@
     lens.style.width = `${size / ratio}px`;
     lens.style.height = `${size / ratio}px`;
     map.classList.add('is-magnifying');
+    lensPatch = { left, top, span: size / ratio };
+    scheduleProjects();
   }
 
   function updatePointer(event) {
+    if (event.pointerType === 'touch' && event.type === 'pointerdown' && !event.target.closest('.project-control')) pinnedProject = null;
     pointer = [event.clientX, event.clientY];
     setDistortionTarget(1);
   }
@@ -307,6 +327,7 @@
     }
   }
   function setDistortionTarget(target) {
+    if (!target) pinnedProject = null;
     if (distortionTarget !== target) {
       distortionFrom = distortionStrength;
       distortionTarget = target;
@@ -314,6 +335,7 @@
       distortionDuration = target ? 380 : 320;
     }
     if (!pointerFrame) pointerFrame = requestAnimationFrame(animateDistortion);
+    scheduleProjects();
   }
   function clearMagnification() {
     cancelAnimationFrame(pointerFrame);
@@ -322,15 +344,177 @@
     distortionStrength = distortionFrom = distortionTarget = 0;
     distortionDuration = 0;
     map.classList.remove('is-magnifying');
+    lensPatch = null;
+    scheduleProjects();
   }
   function hideMagnification() { setDistortionTarget(0); }
+  function initializeProjects() {
+    for (const item of projects) {
+      const element = document.createElement('div');
+      element.className = 'project-point';
+      element.dataset.project = item.id;
+      element.hidden = true;
+      const connector = document.createElement('span');
+      connector.className = 'project-connector';
+      const pin = document.createElement('div');
+      pin.className = 'project-pin';
+      const dot = document.createElement('canvas');
+      dot.className = 'project-inverted';
+      dot.setAttribute('aria-hidden', 'true');
+      pin.append(dot);
+      const callout = document.createElement('div');
+      callout.className = 'project-callout';
+      callout.id = `label-${item.id}`;
+      callout.setAttribute('aria-hidden', 'true');
+      const surface = document.createElement('canvas');
+      surface.className = 'project-inverted';
+      surface.setAttribute('aria-hidden', 'true');
+      const copy = document.createElement('div');
+      copy.className = 'project-copy';
+      const title = document.createElement('strong');
+      title.textContent = item.title;
+      const coordinates = document.createElement('small');
+      coordinates.textContent = item.coordinates;
+      copy.append(title, coordinates);
+      callout.append(surface, copy);
+      const control = document.createElement('button');
+      control.className = 'project-control';
+      control.type = 'button';
+      control.setAttribute('aria-label', `${item.title}, ${item.coordinates}`);
+      control.setAttribute('aria-controls', callout.id);
+      control.setAttribute('aria-expanded', 'false');
+      control.addEventListener('pointerdown', event => {
+        if (event.pointerType === 'mouse') return;
+        pinnedProject = pinnedProject === item.id ? null : item.id;
+        scheduleProjects();
+      });
+      control.addEventListener('click', event => {
+        if (event.detail === 0) {
+          pinnedProject = pinnedProject === item.id ? null : item.id;
+          scheduleProjects();
+        }
+      });
+      control.addEventListener('focus', () => {
+        if (!control.matches(':focus-visible') || !item.screen) return;
+        pointer = [...item.screen];
+        setDistortionTarget(1);
+        scheduleProjects();
+      });
+      control.addEventListener('blur', () => scheduleProjects());
+      element.append(connector, pin, callout, control);
+      projectContainer.append(element);
+      Object.assign(item, { element, connector, dot, callout, surface, copy, control, progress: 0 });
+    }
+  }
+
+  function scheduleProjects() {
+    if (!projectFrame) projectFrame = requestAnimationFrame(drawProjects);
+  }
+
+  function paintInvertedMap(canvas, left, top, width) {
+    const ratio = mapPixelRatio;
+    const height = 32;
+    const pixelWidth = Math.ceil(width * ratio), pixelHeight = Math.ceil(height * ratio);
+    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+    }
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    const context = canvas.getContext('2d', { alpha: false });
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.fillStyle = '#141414';
+    context.fillRect(0, 0, width, height);
+    context.drawImage(base, left * ratio, top * ratio, width * ratio, height * ratio,
+      0, 0, width, height);
+    if (lensPatch && map.classList.contains('is-magnifying')) {
+      context.drawImage(lens, lensPatch.left - left, lensPatch.top - top,
+        lensPatch.span, lensPatch.span);
+    }
+  }
+
+  function drawProjects(time) {
+    projectFrame = 0;
+    const elapsed = Math.min(40, projectPreviousTime ? time - projectPreviousTime : 16);
+    projectPreviousTime = time;
+    const radius = parseFloat(getComputedStyle(root).getPropertyValue('--lens-radius'));
+    const touch = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+    const laidOut = [];
+    let moving = false;
+    for (const item of projects) {
+      if (!item.screen || !item.element) continue;
+      item.position = warpMapPoint(...item.screen, radius);
+      const near = pointer && distortionTarget > 0 && Math.hypot(item.screen[0] - pointer[0], item.screen[1] - pointer[1]) <= radius;
+      const overLabel = !touch && distortionTarget > 0 && item.open && pointer && item.box &&
+        pointer[0] >= item.box.left - 4 && pointer[0] <= item.box.right + 4 &&
+        pointer[1] >= item.box.top - 4 && pointer[1] <= item.box.bottom + 4;
+      item.open = pinnedProject === item.id || (!touch && (near || overLabel || item.control.matches(':focus-visible')));
+      const target = item.open ? 1 : 0;
+      item.progress = reducedMotion.matches ? target : item.progress + (target - item.progress) * (1 - Math.exp(-elapsed / 95));
+      if (Math.abs(target - item.progress) < 0.001) item.progress = target;
+      else moving = true;
+      item.control.setAttribute('aria-expanded', String(item.open));
+    }
+    const ordered = projects.filter(item => item.position).sort((a, b) => a.position[0] - b.position[0]);
+    for (const item of ordered) {
+      const [x, y] = item.position;
+      const width = 224;
+      const neighbor = ordered.find(other => other !== item && Math.hypot(other.position[0] - x, other.position[1] - y) < radius * 2);
+      let leftward = neighbor ? x < neighbor.position[0] : false;
+      if (leftward && x < width - 4) leftward = false;
+      if (!leftward && window.innerWidth - x < width - 4) leftward = true;
+      const desiredLeft = leftward ? x + 16 - width : x - 16;
+      const left = Math.max(12, Math.min(window.innerWidth - width - 12, desiredLeft));
+      let top = Math.max(46, Math.min(window.innerHeight - 78, y - 16));
+      if (item.open) {
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const collision = laidOut.find(box => left < box.right + 6 && left + width > box.left - 6 && top < box.bottom + 6 && top + 32 > box.top - 6);
+          if (!collision) break;
+          top = collision.bottom + 6;
+          if (top + 32 > window.innerHeight - 46) top = collision.top - 38;
+        }
+        laidOut.push({ left, right: left + width, top, bottom: top + 32 });
+      }
+      const progress = item.progress;
+      const currentWidth = 32 + (width - 32) * progress;
+      const closedLeft = x - 16;
+      const currentLeft = closedLeft + (left - closedLeft) * progress;
+      const currentTop = y - 16 + (top - (y - 16)) * progress;
+      item.element.hidden = false;
+      item.element.style.transform = `translate(${x}px, ${y}px)`;
+      item.element.classList.toggle('is-left', leftward);
+      paintInvertedMap(item.dot, x - 16, y - 16, 32);
+      item.callout.style.display = progress ? 'block' : 'none';
+      if (progress) {
+        item.callout.style.left = `${currentLeft - x}px`;
+        item.callout.style.top = `${currentTop - y}px`;
+        item.callout.style.width = `${currentWidth}px`;
+        item.callout.style.borderRadius = leftward
+          ? `${16 * (1 - progress)}px 16px 16px ${16 * (1 - progress)}px`
+          : `16px ${16 * (1 - progress)}px ${16 * (1 - progress)}px 16px`;
+        item.copy.style.opacity = String(smoothStep((progress - 0.3) / 0.7));
+        paintInvertedMap(item.surface, currentLeft, currentTop, currentWidth);
+      }
+      item.box = { left: currentLeft, right: currentLeft + currentWidth, top: currentTop, bottom: currentTop + 32 };
+      const capX = currentLeft + (leftward ? currentWidth - 16 : 16) - x;
+      const capY = currentTop + 16 - y;
+      const distance = Math.hypot(capX, capY);
+      item.connector.style.width = `${distance}px`;
+      item.connector.style.transform = `rotate(${Math.atan2(capY, capX)}rad)`;
+      item.connector.style.opacity = distance > 4 ? String(progress * 0.6) : '0';
+    }
+    if (moving) projectFrame = requestAnimationFrame(drawProjects);
+    else projectPreviousTime = 0;
+  }
   map.addEventListener('pointerenter', updatePointer, { passive: true });
   map.addEventListener('pointermove', updatePointer, { passive: true });
   map.addEventListener('pointerdown', updatePointer, { passive: true });
-  map.addEventListener('pointerleave', hideMagnification);
+  map.addEventListener('pointerleave', event => {
+    if (event.pointerType === 'mouse' || !pinnedProject) hideMagnification();
+  });
   map.addEventListener('pointercancel', hideMagnification);
   map.addEventListener('pointerup', event => {
-    if (event.pointerType !== 'mouse') hideMagnification();
+    if (event.pointerType !== 'mouse' && !pinnedProject) hideMagnification();
   });
   window.addEventListener('blur', hideMagnification);
   document.querySelector('.site-header').addEventListener('pointerenter', hideMagnification);
@@ -498,7 +682,7 @@
     gl.linkProgram(program);
     gl.useProgram(program);
     gl.uniform2f(gl.getUniformLocation(program, 'resolution'), window.innerWidth, window.innerHeight);
-    const columns = 8, rows = 160;
+    const columns = 16, rows = 256;
     const vertices = new Float32Array((columns + 1) * (rows + 1) * 2);
     const uv = new Float32Array(vertices.length);
     const indices = [];
@@ -534,6 +718,9 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
     gl.generateMipmap(gl.TEXTURE_2D);
+    const anisotropy = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (anisotropy) gl.texParameterf(gl.TEXTURE_2D, anisotropy.TEXTURE_MAX_ANISOTROPY_EXT,
+      Math.min(8, gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -564,20 +751,24 @@
     if (!biographyMesh) return;
     const { layer, paint, rect, x, y } = biographyMesh;
     const closed = 1 - biographyProgress;
-    // First pinch the lower edge into a curved funnel, then pull the whole sheet in.
-    // Opening runs this exact deformation backwards.
-    const pinch = smoothStep(closed / 0.58);
-    const suction = smoothStep((closed - 0.28) / 0.72);
+    // The lower edge reaches the icon first. The sheet then travels through a
+    // fixed, cosine-sided funnel, rather than shrinking the whole block at once.
+    const pinch = smoothStep(closed / 0.38);
+    const suction = smoothStep((closed - 0.3) / 0.7);
+    const upperEdge = rect.top + (y - rect.top) * suction;
+    const lowerEdge = rect.bottom + (y - rect.bottom) * pinch;
     const row = offset => {
       const t = offset / rect.height;
-      const width = Math.max(0.0001, (1 - suction) * (1 - pinch * smoothStep(t)));
+      const rowY = upperEdge + (lowerEdge - upperEdge) * t;
+      const position = Math.max(0, Math.min(1, (rowY - rect.top) / (y - rect.top)));
+      const curve = pinch * (1 - Math.cos(position * Math.PI)) / 2;
+      const left = rect.left + (x - 1 - rect.left) * curve;
+      const right = rect.right + (x + 1 - rect.right) * curve;
       return {
-        left: x + (rect.left - x) * width,
-        y: (rect.top + offset + (y - rect.bottom) * pinch * t * t) * (1 - suction) + y * suction,
-        width
+        left, y: rowY, width: (right - left) / rect.width
       };
     };
-    layer.style.opacity = String(1 - smoothStep((closed - 0.96) / 0.04));
+    layer.style.opacity = biographyProgress === 0 ? '0' : '1';
     paint(row);
   }
 
@@ -586,7 +777,7 @@
     const elapsed = Math.min(40, biographyPreviousTime ? now - biographyPreviousTime : 0);
     biographyPreviousTime = now;
     const direction = biographyTarget > biographyProgress ? 1 : -1;
-    biographyProgress = Math.max(0, Math.min(1, biographyProgress + direction * elapsed / 850));
+    biographyProgress = Math.max(0, Math.min(1, biographyProgress + direction * elapsed / 680));
     drawBiography();
     if (biographyProgress === biographyTarget) {
       removeBiographyMesh();
@@ -633,6 +824,10 @@
   }
   toggle.addEventListener('click', () => setAbout(toggle.getAttribute('aria-expanded') !== 'true'));
   document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      if (document.activeElement?.classList.contains('project-control')) document.activeElement.blur();
+      hideMagnification();
+    }
     if (panel.hidden) return;
     if (event.key === 'Escape') setAbout(false);
   });
@@ -685,6 +880,7 @@
       console.error('Map could not load:', error);
     }
   }
+  initializeProjects();
   let savedLanguage = 'en';
   try { savedLanguage = localStorage.getItem('urquijoelg-language') || 'en'; } catch (_) {}
   setLanguage(messages[savedLanguage] ? savedLanguage : 'en', false);
