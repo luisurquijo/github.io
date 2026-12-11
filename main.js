@@ -354,14 +354,6 @@
       element.className = 'project-point';
       element.dataset.project = item.id;
       element.hidden = true;
-      const connector = document.createElement('span');
-      connector.className = 'project-connector';
-      const pin = document.createElement('div');
-      pin.className = 'project-pin';
-      const dot = document.createElement('canvas');
-      dot.className = 'project-inverted';
-      dot.setAttribute('aria-hidden', 'true');
-      pin.append(dot);
       const callout = document.createElement('div');
       callout.className = 'project-callout';
       callout.id = `label-${item.id}`;
@@ -374,8 +366,10 @@
       const title = document.createElement('strong');
       title.textContent = item.title;
       const coordinates = document.createElement('small');
+      coordinates.className = 'project-coordinates';
+      coordinates.setAttribute('aria-hidden', 'true');
       coordinates.textContent = item.coordinates;
-      copy.append(title, coordinates);
+      copy.append(title);
       callout.append(surface, copy);
       const control = document.createElement('button');
       control.className = 'project-control';
@@ -401,10 +395,24 @@
         scheduleProjects();
       });
       control.addEventListener('blur', () => scheduleProjects());
-      element.append(connector, pin, callout, control);
+      element.append(callout, coordinates, control);
       projectContainer.append(element);
-      Object.assign(item, { element, connector, dot, callout, surface, copy, control, progress: 0 });
+      Object.assign(item, { element, callout, surface, copy, titleElement: title, coordinateElement: coordinates, control, progress: 0 });
     }
+    measureProjectLabels();
+  }
+
+  function measureProjectLabels() {
+    const context = document.createElement('canvas').getContext('2d');
+    for (const item of projects) {
+      const titleStyle = getComputedStyle(item.titleElement);
+      context.font = `400 11px ${titleStyle.fontFamily}`;
+      item.titleWidth = context.measureText(item.title).width;
+      const coordinateStyle = getComputedStyle(item.coordinateElement);
+      context.font = `${coordinateStyle.fontSize} ${coordinateStyle.fontFamily}`;
+      item.coordinateWidth = Math.ceil(context.measureText(item.coordinates).width);
+    }
+    scheduleProjects();
   }
 
   function scheduleProjects() {
@@ -439,7 +447,6 @@
     projectPreviousTime = time;
     const radius = parseFloat(getComputedStyle(root).getPropertyValue('--lens-radius'));
     const touch = window.matchMedia('(hover: none), (pointer: coarse)').matches;
-    const laidOut = [];
     let moving = false;
     for (const item of projects) {
       if (!item.screen || !item.element) continue;
@@ -448,60 +455,68 @@
       const overLabel = !touch && distortionTarget > 0 && item.open && pointer && item.box &&
         pointer[0] >= item.box.left - 4 && pointer[0] <= item.box.right + 4 &&
         pointer[1] >= item.box.top - 4 && pointer[1] <= item.box.bottom + 4;
+      const wasOpen = item.open;
       item.open = pinnedProject === item.id || (!touch && (near || overLabel || item.control.matches(':focus-visible')));
+      if (item.open && !wasOpen) item.leftward = null;
       const target = item.open ? 1 : 0;
       item.progress = reducedMotion.matches ? target : item.progress + (target - item.progress) * (1 - Math.exp(-elapsed / 95));
       if (Math.abs(target - item.progress) < 0.001) item.progress = target;
       else moving = true;
+      if (!item.progress) item.leftward = null;
       item.control.setAttribute('aria-expanded', String(item.open));
     }
     const ordered = projects.filter(item => item.position).sort((a, b) => a.position[0] - b.position[0]);
     for (const item of ordered) {
       const [x, y] = item.position;
-      const width = 224;
+      const naturalWidth = Math.max(64, Math.ceil(item.titleWidth) + 40);
       const neighbor = ordered.find(other => other !== item && Math.hypot(other.position[0] - x, other.position[1] - y) < radius * 2);
-      let leftward = neighbor ? x < neighbor.position[0] : false;
-      if (leftward && x < width - 4) leftward = false;
-      if (!leftward && window.innerWidth - x < width - 4) leftward = true;
-      const desiredLeft = leftward ? x + 16 - width : x - 16;
-      const left = Math.max(12, Math.min(window.innerWidth - width - 12, desiredLeft));
-      let top = Math.max(46, Math.min(window.innerHeight - 78, y - 16));
-      if (item.open) {
-        for (let attempt = 0; attempt < 5; attempt++) {
-          const collision = laidOut.find(box => left < box.right + 6 && left + width > box.left - 6 && top < box.bottom + 6 && top + 32 > box.top - 6);
-          if (!collision) break;
-          top = collision.bottom + 6;
-          if (top + 32 > window.innerHeight - 46) top = collision.top - 38;
-        }
-        laidOut.push({ left, right: left + width, top, bottom: top + 32 });
+      const leftRoom = x + 4, rightRoom = window.innerWidth - x + 4;
+      if (item.leftward == null) {
+        let preferred = neighbor ? x < neighbor.position[0] : false;
+        if ((preferred ? leftRoom : rightRoom) < naturalWidth) preferred = leftRoom > rightRoom;
+        item.leftward = preferred;
       }
+      const leftward = item.leftward;
+      const width = Math.max(32, Math.min(naturalWidth, leftward ? leftRoom : rightRoom));
       const progress = item.progress;
       const currentWidth = 32 + (width - 32) * progress;
-      const closedLeft = x - 16;
-      const currentLeft = closedLeft + (left - closedLeft) * progress;
-      const currentTop = y - 16 + (top - (y - 16)) * progress;
+      // One surface forms both the circle and the bar. Its rounded cap stays
+      // anchored to the geographic point throughout opening and closing.
+      const currentLeft = leftward ? x + 16 - currentWidth : x - 16;
+      const currentTop = y - 16;
       item.element.hidden = false;
       item.element.style.transform = `translate(${x}px, ${y}px)`;
       item.element.classList.toggle('is-left', leftward);
-      paintInvertedMap(item.dot, x - 16, y - 16, 32);
-      item.callout.style.display = progress ? 'block' : 'none';
-      if (progress) {
-        item.callout.style.left = `${currentLeft - x}px`;
-        item.callout.style.top = `${currentTop - y}px`;
-        item.callout.style.width = `${currentWidth}px`;
-        item.callout.style.borderRadius = leftward
-          ? `${16 * (1 - progress)}px 16px 16px ${16 * (1 - progress)}px`
-          : `16px ${16 * (1 - progress)}px ${16 * (1 - progress)}px 16px`;
-        item.copy.style.opacity = String(smoothStep((progress - 0.3) / 0.7));
-        paintInvertedMap(item.surface, currentLeft, currentTop, currentWidth);
-      }
+      item.callout.style.left = `${currentLeft - x}px`;
+      item.callout.style.top = '-16px';
+      item.callout.style.width = `${currentWidth}px`;
+      item.callout.style.borderRadius = leftward
+        ? `${16 * (1 - progress)}px 16px 16px ${16 * (1 - progress)}px`
+        : `16px ${16 * (1 - progress)}px ${16 * (1 - progress)}px 16px`;
+      item.copy.style.opacity = String(smoothStep((progress - 0.3) / 0.7));
+      item.titleElement.style.fontSize = `${11 * Math.min(1, Math.max(1, width - 40) / item.titleWidth)}px`;
+      paintInvertedMap(item.surface, currentLeft, currentTop, currentWidth);
       item.box = { left: currentLeft, right: currentLeft + currentWidth, top: currentTop, bottom: currentTop + 32 };
-      const capX = currentLeft + (leftward ? currentWidth - 16 : 16) - x;
-      const capY = currentTop + 16 - y;
-      const distance = Math.hypot(capX, capY);
-      item.connector.style.width = `${distance}px`;
-      item.connector.style.transform = `rotate(${Math.atan2(capY, capX)}rad)`;
-      item.connector.style.opacity = distance > 4 ? String(progress * 0.6) : '0';
+    }
+    const placedCoordinates = [];
+    for (const item of ordered) {
+      const [x, y] = item.position;
+      const width = item.coordinateWidth;
+      const desiredLeft = item.leftward ? item.box.right - 27 - width : item.box.left + 27;
+      let left = Math.max(12, Math.min(window.innerWidth - width - 12, desiredLeft));
+      let top = item.box.bottom + 6;
+      const obstacles = ordered.filter(other => other !== item).map(other => other.box).concat(placedCoordinates);
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const collision = obstacles.find(box => left < box.right + 4 && left + width > box.left - 4 && top < box.bottom + 4 && top + 13 > box.top - 4);
+        if (!collision) break;
+        if (collision.right + 6 + width <= window.innerWidth - 12) left = collision.right + 6;
+        else if (collision.left - 6 - width >= 12) left = collision.left - 6 - width;
+        else top = collision.bottom + 6;
+      }
+      item.coordinateElement.style.left = `${left - x}px`;
+      item.coordinateElement.style.top = `${top - y}px`;
+      item.coordinateElement.style.opacity = String(smoothStep((item.progress - 0.45) / 0.55));
+      if (item.progress) placedCoordinates.push({ left, right: left + width, top, bottom: top + 13 });
     }
     if (moving) projectFrame = requestAnimationFrame(drawProjects);
     else projectPreviousTime = 0;
@@ -886,6 +901,7 @@
   setLanguage(messages[savedLanguage] ? savedLanguage : 'en', false);
   document.fonts.ready.then(() => {
     updateLanguageUnderline();
+    measureProjectLabels();
     refreshBiography();
   });
   loadMap();

@@ -71,14 +71,13 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--title-font); }
 #project-points { pointer-events: none; }
 .project-point { position: absolute; left: 0; top: 0; }
 .project-control { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: crosshair; pointer-events: auto; }
-.project-pin, .project-callout { position: absolute; left: -16px; top: -16px; height: 32px; width: 32px; overflow: hidden; border-radius: 16px; pointer-events: none; }
+.project-callout { position: absolute; left: -16px; top: -16px; height: 32px; width: 32px; overflow: hidden; border-radius: 16px; pointer-events: none; }
 .project-inverted { position: absolute; inset: 0; display: block; filter: invert(1) contrast(1.2); }
 .project-callout { will-change: width, transform; }
-.project-copy { position: absolute; top: 3px; left: 27px; width: 188px; color: #141414; white-space: nowrap; opacity: 0; }
-.project-copy strong { display: block; font-family: var(--title-font); font-size: 11px; line-height: 13px; font-weight: 400; }
-.project-copy small { display: block; font-family: var(--body-font); font-size: 9px; line-height: 13px; }
-.project-point.is-left .project-copy { left: 10px; text-align: right; }
-.project-connector { position: absolute; top: 0; left: 0; height: 1px; background: var(--foreground); opacity: 0; transform-origin: 0 50%; pointer-events: none; }
+.project-copy { position: absolute; top: 0; left: 27px; height: 32px; display: flex; align-items: center; color: #141414; white-space: nowrap; opacity: 0; }
+.project-copy strong { display: block; width: max-content; font-family: var(--title-font); font-size: 11px; line-height: 13px; font-weight: 400; }
+.project-point.is-left .project-copy { left: auto; right: 27px; text-align: right; }
+.project-coordinates { position: absolute; top: 22px; left: 11px; margin: 0; font-family: var(--body-font); font-size: 9px; line-height: 13px; color: var(--foreground); white-space: nowrap; text-shadow: 0 0 8px #141414, 0 0 4px #141414; opacity: 0; pointer-events: none; }
 .map-status { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); margin: 0; font-size: 11px; color: var(--foreground); text-align: center; width: min(85%, 420px); line-height: 1.7; }
 
 .map-credit {
