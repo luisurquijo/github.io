@@ -16,16 +16,25 @@
   let resizeFrame = 0;
   let pointerFrame = 0;
   let pointer = null;
+  let distortionStrength = 0;
+  let distortionTarget = 0;
+  let distortionFrom = 0;
+  let distortionStarted = 0;
+  let distortionDuration = 0;
+  let biographyVersion = 0;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let screenRoads = [];
   let roadGrid = new Map();
+  let mapPixelRatio = 1;
   const gridSize = 48;
   const warpLookup = Float32Array.from({ length: 1025 }, (_, index) => {
     const sourceRadius = index / 1024;
-    let destinationRadius = Math.min(1, sourceRadius * 2);
-    for (let step = 0; step < 7; step++) {
+    let destinationRadius = Math.min(1, sourceRadius * 2.5);
+    for (let step = 0; step < 8; step++) {
       const square = destinationRadius * destinationRadius;
-      const inverse = destinationRadius * (1 - 0.5 * (1 - square) ** 2);
-      const derivative = 0.5 + 3 * square - 2.5 * square * square;
+      const falloff = 1 - square;
+      const inverse = destinationRadius * (1 - 0.6 * falloff ** 3);
+      const derivative = 1 - 0.6 * falloff ** 3 + 3.6 * square * falloff ** 2;
       destinationRadius = Math.max(0, Math.min(1,
         destinationRadius - (inverse - sourceRadius) / derivative));
     }
@@ -42,7 +51,8 @@
     if (!roads.length) return;
     const width = window.innerWidth;
     const height = window.innerHeight;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const ratio = window.devicePixelRatio || 1;
+    mapPixelRatio = ratio;
     const northWest = project(-100.70, 25.91);
     const southEast = project(-99.73, 25.08);
     const narrow = width <= 600;
@@ -78,9 +88,24 @@
     white.fillRect(0, 0, width, height);
     screenRoads = [];
     roadGrid = new Map();
+    white.lineWidth = 0.10;
+    let paintPath = null;
+    let paintGroup = -1;
+    let paintCount = 0;
+    let paintBatch = -1;
 
     for (const [group, , coordinates] of roads) {
-      const path = new Path2D();
+      if (group !== paintGroup || paintCount >= 256) {
+        if (paintPath) {
+          white.strokeStyle = roadShades[paintGroup];
+          white.stroke(paintPath);
+        }
+        paintPath = new Path2D();
+        paintGroup = group;
+        paintCount = 0;
+        paintBatch++;
+      }
+      const path = paintPath;
       const points = new Float32Array(coordinates.length);
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       for (let i = 0; i < coordinates.length; i += 2) {
@@ -94,12 +119,10 @@
       for (let i = 2; i < coordinates.length; i += 2) {
         path.lineTo(points[i], points[i + 1]);
       }
-      white.lineWidth = 0.10;
-      white.strokeStyle = roadShades[group];
-      white.stroke(path);
+      paintCount++;
       if (maxX < -70 || minX > width + 70 || maxY < -70 || minY > height + 70) continue;
       const id = screenRoads.length;
-      screenRoads.push({ group, points, minX, minY, maxX, maxY });
+      screenRoads.push({ group, points, minX, minY, maxX, maxY, batch: paintBatch });
       const firstX = Math.floor(Math.max(-70, minX) / gridSize);
       const lastX = Math.floor(Math.min(width + 70, maxX) / gridSize);
       const firstY = Math.floor(Math.max(-70, minY) / gridSize);
@@ -112,25 +135,31 @@
         }
       }
     }
-    if (pointer) drawLens();
+    if (paintPath) {
+      white.strokeStyle = roadShades[paintGroup];
+      white.stroke(paintPath);
+    }
+    if (pointer && distortionStrength > 0) drawLens();
   }
 
   function drawLens() {
     if (!screenRoads.length || !pointer) return;
     const radius = parseFloat(getComputedStyle(root).getPropertyValue('--lens-radius'));
-    const ratio = Math.max(window.devicePixelRatio || 1, 2);
-    const size = Math.ceil(radius * ratio * 2);
+    const ratio = mapPixelRatio;
+    const padding = 24;
+    const patchRadius = radius + padding;
+    const size = Math.ceil(patchRadius * ratio * 2);
     const [centerX, centerY] = pointer;
-    const left = Math.floor((centerX - radius) * ratio) / ratio;
-    const top = Math.floor((centerY - radius) * ratio) / ratio;
+    const left = Math.floor((centerX - patchRadius) * ratio) / ratio;
+    const top = Math.floor((centerY - patchRadius) * ratio) / ratio;
     if (lens.width !== size || lens.height !== size) {
       lens.width = lens.height = size;
     }
     const context = lens.getContext('2d');
     const radiusSquared = radius * radius;
     const candidates = new Set();
-    for (let row = Math.floor((centerY - radius) / gridSize); row <= Math.floor((centerY + radius) / gridSize); row++) {
-      for (let column = Math.floor((centerX - radius) / gridSize); column <= Math.floor((centerX + radius) / gridSize); column++) {
+    for (let row = Math.floor((centerY - patchRadius) / gridSize); row <= Math.floor((centerY + patchRadius) / gridSize); row++) {
+      for (let column = Math.floor((centerX - patchRadius) / gridSize); column <= Math.floor((centerX + patchRadius) / gridSize); column++) {
         for (const id of roadGrid.get(`${column},${row}`) || []) candidates.add(id);
       }
     }
@@ -139,18 +168,17 @@
       const distance = Math.hypot(dx, dy);
       if (distance >= radius || distance === 0) return [x, y];
       const position = distance / radius * 1024;
-      const index = Math.floor(position);
+      const index = Math.min(1023, Math.floor(position));
       const fraction = position - index;
       const destination = warpLookup[index] * (1 - fraction) + warpLookup[index + 1] * fraction;
-      const factor = destination * radius / distance;
+      const fullFactor = destination * radius / distance;
+      const factor = 1 + (fullFactor - 1) * distortionStrength;
       return [centerX + dx * factor, centerY + dy * factor];
     };
     context.setTransform(ratio, 0, 0, ratio, -left * ratio, -top * ratio);
     context.clearRect(left, top, size / ratio, size / ratio);
     context.save();
-    context.beginPath();
-    context.arc(centerX, centerY, radius, 0, Math.PI * 2);
-    context.clip();
+    context.globalCompositeOperation = 'source-over';
     context.fillStyle = 'rgb(20, 20, 20)';
     context.fillRect(left, top, size / ratio, size / ratio);
     context.lineCap = 'round';
@@ -159,14 +187,21 @@
 
     // Redraw the original street geometry at the lens's native resolution.
     // Subdivide only the part of each segment inside the distortion.
-    const paths = roadShades.map(() => new Path2D());
+    const paths = new Map();
     for (const id of candidates) {
       const road = screenRoads[id];
+      if (road.maxX < left || road.minX > left + size / ratio ||
+          road.maxY < top || road.minY > top + size / ratio) continue;
+      if (!paths.has(road.batch)) paths.set(road.batch, { group: road.group, path: new Path2D() });
+      const path = paths.get(road.batch).path;
+      const points = road.points;
       const boxX = Math.max(road.minX - centerX, 0, centerX - road.maxX);
       const boxY = Math.max(road.minY - centerY, 0, centerY - road.maxY);
-      if (boxX * boxX + boxY * boxY >= radiusSquared) continue;
-      const points = road.points;
-      const path = paths[road.group];
+      if (boxX * boxX + boxY * boxY >= radiusSquared) {
+        path.moveTo(points[0], points[1]);
+        for (let i = 2; i < points.length; i += 2) path.lineTo(points[i], points[i + 1]);
+        continue;
+      }
       path.moveTo(...warp(points[0], points[1]));
       for (let i = 2; i < points.length; i += 2) {
         const ax = points[i - 2], ay = points[i - 1];
@@ -197,9 +232,23 @@
         if (exit < 1) path.lineTo(bx, by);
       }
     }
-    for (let group = 0; group < paths.length; group++) {
-      context.strokeStyle = roadShades[group];
-      context.stroke(paths[group]);
+    // Use the same paint batches and pixel density as the undistorted map.
+    // The surrounding unchanged streets make the patch blend with no rim.
+    for (const [, batch] of [...paths.entries()].sort((a, b) => a[0] - b[0])) {
+      context.strokeStyle = roadShades[batch.group];
+      context.stroke(batch.path);
+    }
+    const span = size / ratio;
+    const edge = 8 / span;
+    context.globalCompositeOperation = 'destination-in';
+    for (const gradient of [context.createLinearGradient(left, top, left + span, top),
+      context.createLinearGradient(left, top, left, top + span)]) {
+      gradient.addColorStop(0, 'transparent');
+      gradient.addColorStop(edge, '#000');
+      gradient.addColorStop(1 - edge, '#000');
+      gradient.addColorStop(1, 'transparent');
+      context.fillStyle = gradient;
+      context.fillRect(left, top, span, span);
     }
     context.restore();
     lens.style.left = `${left}px`;
@@ -211,18 +260,40 @@
 
   function updatePointer(event) {
     pointer = [event.clientX, event.clientY];
-    if (pointerFrame) return;
-    pointerFrame = requestAnimationFrame(() => {
-      pointerFrame = 0;
-      drawLens();
-    });
+    setDistortionTarget(1);
   }
-  function hideMagnification() {
+  function animateDistortion(time) {
+    pointerFrame = 0;
+    const progress = reducedMotion.matches || !distortionDuration ? 1
+      : Math.max(0, Math.min(1, (time - distortionStarted) / distortionDuration));
+    const eased = progress * progress * (3 - 2 * progress);
+    distortionStrength = distortionFrom + (distortionTarget - distortionFrom) * eased;
+    if (pointer && distortionStrength > 0.0001) drawLens();
+    if (progress < 1) {
+      pointerFrame = requestAnimationFrame(animateDistortion);
+    } else if (distortionTarget === 0) {
+      clearMagnification();
+    }
+  }
+  function setDistortionTarget(target) {
+    if (distortionTarget !== target) {
+      distortionFrom = distortionStrength;
+      distortionTarget = target;
+      distortionStarted = performance.now();
+      distortionDuration = target ? 380 : 320;
+    }
+    if (!pointerFrame) pointerFrame = requestAnimationFrame(animateDistortion);
+  }
+  function clearMagnification() {
     cancelAnimationFrame(pointerFrame);
     pointerFrame = 0;
     pointer = null;
+    distortionStrength = distortionFrom = distortionTarget = 0;
+    distortionDuration = 0;
     map.classList.remove('is-magnifying');
   }
+  function hideMagnification() { setDistortionTarget(0); }
+  map.addEventListener('pointerenter', updatePointer, { passive: true });
   map.addEventListener('pointermove', updatePointer, { passive: true });
   map.addEventListener('pointerdown', updatePointer, { passive: true });
   map.addEventListener('pointerleave', hideMagnification);
@@ -236,13 +307,31 @@
   panel.addEventListener('pointerenter', hideMagnification);
 
   function setAbout(open) {
-    panel.hidden = !open;
+    if ((toggle.getAttribute('aria-expanded') === 'true') === open) return;
+    const version = ++biographyVersion;
+    if (open) panel.hidden = false;
     toggle.setAttribute('aria-expanded', String(open));
-    toggle.setAttribute('aria-label', open ? 'Cerrar semblanza' : 'Abrir semblanza');
+    toggle.setAttribute('aria-label', open ? 'Close biography' : 'Open biography');
     hideMagnification();
+    const animation = panel.getAnimations().find(item => item.animationName === 'biography-appear');
+    if (animation && !reducedMotion.matches) {
+      if (open) {
+        animation.playbackRate = 1;
+        animation.play();
+      } else if (Number(animation.currentTime) > 0) {
+        animation.reverse();
+        animation.finished.then(() => {
+          if (version === biographyVersion && toggle.getAttribute('aria-expanded') === 'false') panel.hidden = true;
+        }).catch(() => {});
+      } else {
+        panel.hidden = true;
+      }
+    } else {
+      panel.hidden = !open;
+    }
     toggle.focus({ preventScroll: true });
   }
-  toggle.addEventListener('click', () => setAbout(panel.hidden));
+  toggle.addEventListener('click', () => setAbout(toggle.getAttribute('aria-expanded') !== 'true'));
   document.addEventListener('keydown', event => {
     if (panel.hidden) return;
     if (event.key === 'Escape') setAbout(false);
@@ -252,7 +341,7 @@
   });
 
   window.addEventListener('resize', () => {
-    hideMagnification();
+    clearMagnification();
     cancelAnimationFrame(resizeFrame);
     resizeFrame = requestAnimationFrame(render);
   });
@@ -288,7 +377,7 @@
       render();
       status.hidden = true;
     } catch (error) {
-      status.textContent = 'No se pudo cargar el mapa. Intenta recargar la página.';
+      status.textContent = 'The map could not be loaded. Please reload the page.';
       console.error('Map could not load:', error);
     }
   }

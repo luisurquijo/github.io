@@ -36,8 +36,6 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
   position: fixed;
   display: none;
   pointer-events: none;
-  -webkit-mask-image: radial-gradient(closest-side, #000 calc(100% - 2px), transparent 100%);
-  mask-image: radial-gradient(closest-side, #000 calc(100% - 2px), transparent 100%);
 }
 #map.is-magnifying #lens-map { display: block; }
 #project-points { pointer-events: none; }
@@ -92,13 +90,13 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
   font-family: var(--body-font);
   line-height: 1.8;
 }
-.about-panel:not([hidden]) { animation: biography-unfold 500ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.about-panel:not([hidden]) { animation: biography-appear 850ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 .about-panel p { margin: 0; color: var(--foreground); }
 .about-panel p + p { margin-top: 1.3em; }
 
-@keyframes biography-unfold {
-  from { opacity: 0; transform: translateY(12px); clip-path: inset(100% 0 0 0); }
-  to { opacity: 1; transform: translateY(0); clip-path: inset(0); }
+@keyframes biography-appear {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @media (max-width: 600px) {
