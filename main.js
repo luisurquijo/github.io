@@ -414,12 +414,6 @@
       preview.src = item.image;
       preview.hidden = true;
       previewContainer.append(preview);
-      const previewLabel = document.createElement('p');
-      previewLabel.className = 'project-preview-label';
-      previewLabel.dataset.project = item.id;
-      previewLabel.textContent = item.title;
-      previewLabel.hidden = true;
-      previewContainer.append(previewLabel);
       const control = document.createElement('button');
       control.className = 'project-control';
       control.type = 'button';
@@ -458,14 +452,13 @@
       });
       element.append(dot, control);
       projectContainer.append(element);
-      Object.assign(item, { element, surface, color, control, preview, previewLabel });
+      Object.assign(item, { element, surface, color, control, preview });
     }
   }
 
   function updateProjectInfo() {
     const item = projects.find(project => project.id === (pinnedProject || hoveredProject));
     for (const project of projects) {
-      if (project.previewLabel) project.previewLabel.hidden = project.preview.hidden || project !== item;
       if (project.preview) project.preview.classList.toggle('is-active', project === item);
     }
     info.hidden = !item;
@@ -499,19 +492,33 @@
     }
   }
 
+  function previewRandom(id) {
+    let seed = 2166136261;
+    for (const character of id) seed = Math.imul(seed ^ character.charCodeAt(0), 16777619) >>> 0;
+    return () => {
+      seed = (seed + 0x6D2B79F5) >>> 0;
+      let value = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      value ^= value + Math.imul(value ^ (value >>> 7), 61 | value);
+      return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
   function placePreview(item) {
+    // Reset the project-specific seed for a reproducible scattered layout,
+    // independent of hover order, page reloads, and the other visible photos.
+    const random = previewRandom(item.id);
     const width = window.innerWidth;
     const height = availableMapHeight();
-    const upper = document.querySelector('.site-header').getBoundingClientRect().bottom + 36;
-    let imageWidth = width <= 600 ? Math.min(360, width * 0.86) : 440 + Math.random() * 120;
+    const upper = document.querySelector('.site-header').getBoundingClientRect().bottom + 16;
+    let imageWidth = width <= 600 ? Math.min(360, width * 0.86) : 440 + random() * 120;
     imageWidth = Math.min(imageWidth, width - 24, (height - upper - 30) * item.aspect);
     for (let scale = 0; scale < 9; scale++, imageWidth *= 0.84) {
       const imageHeight = imageWidth / item.aspect;
       const maxX = width - imageWidth - 12, maxY = height - imageHeight - 28;
       if (maxX < 12 || maxY < upper) continue;
       for (let attempt = 0; attempt < 80; attempt++) {
-        const left = 12 + Math.random() * (maxX - 12);
-        const top = upper + Math.random() * (maxY - upper);
+        const left = 12 + random() * (maxX - 12);
+        const top = upper + random() * (maxY - upper);
         const box = { left, top, right: left + imageWidth, bottom: top + imageHeight };
         const coversPoint = projects.some(project => project.screen &&
           project.screen[0] + 36 > box.left && project.screen[0] - 36 < box.right &&
@@ -519,14 +526,8 @@
         // Markers remain above the images; prefer a clear placement, then keep
         // the larger photo size instead of shrinking it around nearby points.
         if (attempt < 64 && coversPoint) continue;
-        const overlapsImage = projects.some(project => project !== item && !project.preview.hidden && project.previewBox &&
-          project.previewBox.right + 10 > box.left && project.previewBox.left - 10 < box.right &&
-          project.previewBox.bottom + 10 > box.top && project.previewBox.top - 10 < box.bottom);
-        if (attempt < 60 && overlapsImage) continue;
-        if (attempt < 70 && item.previewBox && Math.hypot(left - item.previewBox.left, top - item.previewBox.top) < 24) continue;
         item.previewBox = box;
         Object.assign(item.preview.style, { left: `${left}px`, top: `${top}px`, width: `${imageWidth}px`, height: `${imageHeight}px` });
-        Object.assign(item.previewLabel.style, { left: `${left}px`, top: `${top - 20}px` });
         return true;
       }
     }
@@ -536,6 +537,16 @@
   function drawProjects() {
     projectFrame = 0;
     const radius = parseFloat(getComputedStyle(root).getPropertyValue('--lens-radius'));
+    const previewRadius = parseFloat(getComputedStyle(root).getPropertyValue('--preview-radius'));
+    let nearest = null;
+    if (pointer && distortionTarget > 0) {
+      for (const item of projects) {
+        if (!item.screen) continue;
+        const position = warpMapPoint(...item.screen, radius);
+        const distance = Math.hypot(position[0] - pointer[0], position[1] - pointer[1]);
+        if (distance <= previewRadius && (!nearest || distance < nearest.distance)) nearest = { item, distance };
+      }
+    }
     for (const item of projects) {
       if (!item.screen || !item.element) continue;
       const [x, y] = warpMapPoint(...item.screen, radius).map(value => Math.round(value * mapPixelRatio) / mapPixelRatio);
@@ -545,10 +556,14 @@
       paintInvertedMap(item.surface, x - pointSize / 2, y - pointSize / 2);
       const distance = pointer ? Math.hypot(item.screen[0] - pointer[0], item.screen[1] - pointer[1]) : Infinity;
       const intensity = smoothStep(1 - distance / radius) * distortionStrength;
+      // Increase street contrast only inside this marker as it enters the
+      // fisheye. Anchor the white background so screen blending colors lines only.
+      const contrast = 1.2 + 6.8 * intensity;
+      const brightness = (0.5 + 0.5 / contrast) / (1 - 20 / 255);
+      item.surface.style.filter = `invert(1) brightness(${brightness}) contrast(${contrast})`;
       item.color.style.opacity = String(intensity);
-      const near = distance < radius && distortionTarget > 0;
       const active = pointerKind === 'touch' || pointerKind === 'pen'
-        ? pinnedProject === item.id : near || pinnedProject === item.id;
+        ? pinnedProject === item.id : pinnedProject ? pinnedProject === item.id : nearest?.item === item;
       if (active && !item.previewActive) item.preview.hidden = !placePreview(item);
       else if (!active) item.preview.hidden = true;
       item.previewActive = active;
