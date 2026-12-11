@@ -10,9 +10,11 @@
   const panel = document.getElementById('about-panel');
   const palette = ['#ff4b37', '#ff8035', '#ffbc38', '#f7eb46', '#9ee342',
     '#35d37b', '#29d5d0', '#35a8ff', '#6478ff', '#a16bff', '#f166ce'];
+  const roadShades = ['#858483', '#c2c0bf', '#f2f0ef'];
   const earthRadius = 6378137;
   let roads = [];
   let origin;
+  let bounds;
   let resizeFrame = 0;
   let pointerFrame = 0;
   let pointer = null;
@@ -33,12 +35,19 @@
     const narrow = width <= 600;
     const firstCity = project(-100.31, 25.68);
     const lastCity = project(-99.83, 25.19);
+    const dataNorthWest = project(bounds[0], bounds[3]);
+    const dataSouthEast = project(bounds[2], bounds[1]);
     const center = narrow
       ? [(firstCity[0] + lastCity[0]) / 2, (firstCity[1] + lastCity[1]) / 2]
-      : [(northWest[0] + southEast[0]) / 2, (northWest[1] + southEast[1]) / 2];
+      : [(dataNorthWest[0] + dataSouthEast[0]) / 2, (firstCity[1] + lastCity[1]) / 2];
     const regionWidth = narrow ? 65000 : southEast[0] - northWest[0];
     const regionHeight = narrow ? 125000 : southEast[1] - northWest[1];
-    const scale = Math.min(width * 0.91 / regionWidth, height * 0.86 / regionHeight);
+    let scale = Math.min(width * 0.91 / regionWidth, height * 0.86 / regionHeight);
+    if (!narrow) {
+      const horizontalRoom = Math.min(center[0] - dataNorthWest[0], dataSouthEast[0] - center[0]);
+      const verticalRoom = Math.min(center[1] - dataNorthWest[1], dataSouthEast[1] - center[1]);
+      scale = Math.max(scale, width / (2 * horizontalRoom), height / (2 * verticalRoom)) * 1.015;
+    }
     const bearing = narrow ? Math.PI * 0.23 : 0;
     const cosine = Math.cos(bearing);
     const sine = Math.sin(bearing);
@@ -47,31 +56,47 @@
       ((x - center[0]) * sine + (y - center[1]) * cosine) * scale + height / 2
     ];
     const white = base.getContext('2d', { alpha: false });
-    const colors = color.getContext('2d', { alpha: false });
+    const colors = color.getContext('2d');
     for (const canvas of [base, color]) {
       canvas.width = Math.round(width * ratio);
       canvas.height = Math.round(height * ratio);
     }
     for (const context of [white, colors]) {
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      context.fillStyle = '#000';
-      context.fillRect(0, 0, width, height);
+      context.globalCompositeOperation = 'source-over';
+      context.clearRect(0, 0, width, height);
       context.lineCap = 'round';
       context.lineJoin = 'round';
     }
+    white.fillStyle = 'rgb(20, 20, 20)';
+    white.fillRect(0, 0, width, height);
 
-    for (const [group, colorIndex, coordinates] of roads) {
+    for (const [group, , coordinates] of roads) {
       const path = new Path2D();
       path.moveTo(...screen(coordinates[0], coordinates[1]));
       for (let i = 2; i < coordinates.length; i += 2) {
         path.lineTo(...screen(coordinates[i], coordinates[i + 1]));
       }
-      white.lineWidth = colors.lineWidth = [0.42, 0.68, 1.02][group];
-      white.strokeStyle = '#fff';
-      colors.strokeStyle = palette[colorIndex];
+      white.lineWidth = colors.lineWidth = 0.10;
+      white.strokeStyle = roadShades[group];
+      colors.strokeStyle = '#fff';
+      colors.globalAlpha = [0.45, 0.72, 1][group];
       white.stroke(path);
       colors.stroke(path);
     }
+
+    // One continuous spectrum sits behind the street mask. Color depends
+    // only on position, so crossing roads always share the same color.
+    colors.globalAlpha = 1;
+    const spectrum = colors.createLinearGradient(0, height * 0.15, width, height * 0.85);
+    palette.forEach((stop, index) => spectrum.addColorStop(index / (palette.length - 1), stop));
+    colors.globalCompositeOperation = 'source-in';
+    colors.fillStyle = spectrum;
+    colors.fillRect(0, 0, width, height);
+    colors.globalCompositeOperation = 'destination-over';
+    colors.fillStyle = 'rgb(20, 20, 20)';
+    colors.fillRect(0, 0, width, height);
+    colors.globalCompositeOperation = 'source-over';
   }
 
   function updatePointer(event) {
@@ -124,6 +149,7 @@
       const data = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json();
       if (!Array.isArray(data.roads) || !data.roads.length) throw new Error('Empty road dataset');
       origin = data.origin;
+      bounds = data.bounds;
       if (data.encoding === 'delta-5m') {
         let previousX = 0;
         let previousY = 0;
