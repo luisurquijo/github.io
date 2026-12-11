@@ -4,12 +4,10 @@
   const root = document.documentElement;
   const map = document.getElementById('map');
   const base = document.getElementById('street-map');
-  const color = document.getElementById('color-map');
+  const lens = document.getElementById('lens-map');
   const status = document.getElementById('map-status');
   const toggle = document.getElementById('about-toggle');
   const panel = document.getElementById('about-panel');
-  const palette = ['#ff4b37', '#ff8035', '#ffbc38', '#f7eb46', '#9ee342',
-    '#35d37b', '#29d5d0', '#35a8ff', '#6478ff', '#a16bff', '#f166ce'];
   const roadShades = ['#858483', '#c2c0bf', '#f2f0ef'];
   const earthRadius = 6378137;
   let roads = [];
@@ -18,6 +16,9 @@
   let resizeFrame = 0;
   let pointerFrame = 0;
   let pointer = null;
+  let raster = null;
+  let pixelRatio = 1;
+  let lensImage = null;
 
   function project(lon, lat) {
     return [(lon - origin[0]) * 111319.4908,
@@ -30,6 +31,7 @@
     const width = window.innerWidth;
     const height = window.innerHeight;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    pixelRatio = ratio;
     const northWest = project(-100.70, 25.91);
     const southEast = project(-99.73, 25.08);
     const narrow = width <= 600;
@@ -56,18 +58,11 @@
       ((x - center[0]) * sine + (y - center[1]) * cosine) * scale + height / 2
     ];
     const white = base.getContext('2d', { alpha: false });
-    const colors = color.getContext('2d');
-    for (const canvas of [base, color]) {
-      canvas.width = Math.round(width * ratio);
-      canvas.height = Math.round(height * ratio);
-    }
-    for (const context of [white, colors]) {
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      context.globalCompositeOperation = 'source-over';
-      context.clearRect(0, 0, width, height);
-      context.lineCap = 'round';
-      context.lineJoin = 'round';
-    }
+    base.width = Math.round(width * ratio);
+    base.height = Math.round(height * ratio);
+    white.setTransform(ratio, 0, 0, ratio, 0, 0);
+    white.lineCap = 'round';
+    white.lineJoin = 'round';
     white.fillStyle = 'rgb(20, 20, 20)';
     white.fillRect(0, 0, width, height);
 
@@ -77,55 +72,105 @@
       for (let i = 2; i < coordinates.length; i += 2) {
         path.lineTo(...screen(coordinates[i], coordinates[i + 1]));
       }
-      white.lineWidth = colors.lineWidth = 0.10;
+      white.lineWidth = 0.10;
       white.strokeStyle = roadShades[group];
-      colors.strokeStyle = '#fff';
-      colors.globalAlpha = [0.45, 0.72, 1][group];
       white.stroke(path);
-      colors.stroke(path);
     }
+    raster = white.getImageData(0, 0, base.width, base.height);
+    if (pointer) drawLens();
+  }
 
-    // One continuous spectrum sits behind the street mask. Color depends
-    // only on position, so crossing roads always share the same color.
-    colors.globalAlpha = 1;
-    const spectrum = colors.createLinearGradient(0, height * 0.15, width, height * 0.85);
-    palette.forEach((stop, index) => spectrum.addColorStop(index / (palette.length - 1), stop));
-    colors.globalCompositeOperation = 'source-in';
-    colors.fillStyle = spectrum;
-    colors.fillRect(0, 0, width, height);
-    colors.globalCompositeOperation = 'destination-over';
-    colors.fillStyle = 'rgb(20, 20, 20)';
-    colors.fillRect(0, 0, width, height);
-    colors.globalCompositeOperation = 'source-over';
+  function drawLens() {
+    if (!raster || !pointer) return;
+    const radius = parseFloat(getComputedStyle(root).getPropertyValue('--lens-radius'));
+    const deviceRadius = radius * pixelRatio;
+    const size = Math.ceil(deviceRadius * 2);
+    const centerX = pointer[0] * pixelRatio;
+    const centerY = pointer[1] * pixelRatio;
+    const left = Math.floor(centerX - deviceRadius);
+    const top = Math.floor(centerY - deviceRadius);
+    if (lens.width !== size || lens.height !== size) {
+      lens.width = lens.height = size;
+      lensImage = null;
+    }
+    const context = lens.getContext('2d');
+    if (!lensImage) lensImage = context.createImageData(size, size);
+    const output = lensImage.data;
+    const source = raster.data;
+    const sourceWidth = raster.width;
+    const radiusSquared = deviceRadius * deviceRadius;
+    output.fill(0);
+
+    for (let y = 0; y < size; y++) {
+      const dy = top + y + 0.5 - centerY;
+      for (let x = 0; x < size; x++) {
+        const dx = left + x + 0.5 - centerX;
+        const distanceSquared = dx * dx + dy * dy;
+        if (distanceSquared >= radiusSquared) continue;
+        // Inverse radial warp: 2x at the center, identity and matching
+        // slope at the edge, so the streets join without a visible rim.
+        const falloff = 1 - distanceSquared / radiusSquared;
+        const factor = 1 - 0.5 * falloff * falloff;
+        const sx = Math.max(0, Math.min(sourceWidth - 1, centerX + dx * factor - 0.5));
+        const sy = Math.max(0, Math.min(raster.height - 1, centerY + dy * factor - 0.5));
+        const x0 = Math.floor(sx);
+        const y0 = Math.floor(sy);
+        const x1 = Math.min(x0 + 1, sourceWidth - 1);
+        const y1 = Math.min(y0 + 1, raster.height - 1);
+        const fx = sx - x0;
+        const fy = sy - y0;
+        const a = (y0 * sourceWidth + x0) * 4;
+        const b = (y0 * sourceWidth + x1) * 4;
+        const c = (y1 * sourceWidth + x0) * 4;
+        const d = (y1 * sourceWidth + x1) * 4;
+        const target = (y * size + x) * 4;
+        for (let channel = 0; channel < 3; channel++) {
+          const upper = source[a + channel] * (1 - fx) + source[b + channel] * fx;
+          const lower = source[c + channel] * (1 - fx) + source[d + channel] * fx;
+          output[target + channel] = upper * (1 - fy) + lower * fy;
+        }
+        output[target + 3] = 255;
+      }
+    }
+    context.putImageData(lensImage, 0, 0);
+    lens.style.left = `${left / pixelRatio}px`;
+    lens.style.top = `${top / pixelRatio}px`;
+    lens.style.width = `${size / pixelRatio}px`;
+    lens.style.height = `${size / pixelRatio}px`;
+    map.classList.add('is-magnifying');
   }
 
   function updatePointer(event) {
     pointer = [event.clientX, event.clientY];
-    map.classList.add('is-revealing');
     if (pointerFrame) return;
     pointerFrame = requestAnimationFrame(() => {
       pointerFrame = 0;
-      root.style.setProperty('--reveal-x', `${pointer[0]}px`);
-      root.style.setProperty('--reveal-y', `${pointer[1]}px`);
+      drawLens();
     });
   }
-  function hideReveal() { map.classList.remove('is-revealing'); }
+  function hideMagnification() {
+    cancelAnimationFrame(pointerFrame);
+    pointerFrame = 0;
+    pointer = null;
+    map.classList.remove('is-magnifying');
+  }
   map.addEventListener('pointermove', updatePointer, { passive: true });
   map.addEventListener('pointerdown', updatePointer, { passive: true });
-  map.addEventListener('pointerleave', hideReveal);
-  map.addEventListener('pointercancel', hideReveal);
+  map.addEventListener('pointerleave', hideMagnification);
+  map.addEventListener('pointercancel', hideMagnification);
   map.addEventListener('pointerup', event => {
-    if (event.pointerType !== 'mouse') hideReveal();
+    if (event.pointerType !== 'mouse') hideMagnification();
   });
-  window.addEventListener('blur', hideReveal);
-  document.querySelector('.site-header').addEventListener('pointerenter', hideReveal);
-  toggle.addEventListener('pointerenter', hideReveal);
+  window.addEventListener('blur', hideMagnification);
+  document.querySelector('.site-header').addEventListener('pointerenter', hideMagnification);
+  toggle.addEventListener('pointerenter', hideMagnification);
+  panel.addEventListener('pointerenter', hideMagnification);
 
   function setAbout(open) {
     panel.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));
     toggle.setAttribute('aria-label', open ? 'Cerrar semblanza' : 'Abrir semblanza');
-    hideReveal();
+    hideMagnification();
     toggle.focus({ preventScroll: true });
   }
   toggle.addEventListener('click', () => setAbout(panel.hidden));
@@ -138,6 +183,7 @@
   });
 
   window.addEventListener('resize', () => {
+    hideMagnification();
     cancelAnimationFrame(resizeFrame);
     resizeFrame = requestAnimationFrame(render);
   });
