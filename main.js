@@ -8,6 +8,32 @@
   const status = document.getElementById('map-status');
   const toggle = document.getElementById('about-toggle');
   const panel = document.getElementById('about-panel');
+  const languageSwitch = document.getElementById('language-switch');
+  const languageButtons = [...languageSwitch.querySelectorAll('[data-language]')];
+  const biographyParagraphs = [...panel.querySelectorAll('p')];
+  const messages = {
+    en: {
+      map: 'Street map from Monterrey to Montemorelos', projects: 'Projects',
+      about: 'About Luis Urquijo', open: 'Open biography', close: 'Close biography',
+      loading: 'Loading map…', error: 'The map could not be loaded. Please reload the page.',
+      language: 'Language', english: 'English', spanish: 'Spanish',
+      attribution: '© OpenStreetMap contributors',
+      biography: biographyParagraphs.map(paragraph => paragraph.textContent)
+    },
+    es: {
+      map: 'Mapa de calles de Monterrey a Montemorelos', projects: 'Proyectos',
+      about: 'Sobre Luis Urquijo', open: 'Abrir semblanza', close: 'Cerrar semblanza',
+      loading: 'Cargando mapa…', error: 'No se pudo cargar el mapa. Vuelve a cargar la página.',
+      language: 'Idioma', english: 'Inglés', spanish: 'Español',
+      attribution: '© Colaboradores de OpenStreetMap',
+      biography: [
+        'Luis Urquijo es estudiante de arquitectura en la Universidad de Monterrey. Su aproximación al diseño nace de la curiosidad, el cuestionamiento y la experimentación. Entiende la arquitectura como un proceso continuo que va más allá de la conclusión de un proyecto: los espacios pueden ofrecer posibilidades que sus diseñadores no habían previsto, a la espera de que quienes los habitan las descubran y reinterpreten.',
+        'Su proceso de diseño se basa en la exploración y en pensar a través del hacer. Mediante el dibujo, la elaboración de maquetas y la experimentación con materiales, busca comprender las ideas al llevarlas a la práctica, cuestionando constantemente los métodos establecidos y buscando otras formas de desarrollarlas y comunicarlas. Valora el pensamiento crítico, la atención al detalle y la disposición a cuestionar lo que se da por hecho, y aborda cada proyecto como una oportunidad para explorar nuevas posibilidades.'
+      ]
+    }
+  };
+  let language = 'en';
+  let mapLoadState = 'loading';
   const roadShades = ['#858483', '#c2c0bf', '#f2f0ef'];
   const earthRadius = 6378137;
   let roads = [];
@@ -22,6 +48,7 @@
   let distortionStarted = 0;
   let distortionDuration = 0;
   let biographyVersion = 0;
+  let biographyAnimation = null;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let screenRoads = [];
   let roadGrid = new Map();
@@ -305,16 +332,65 @@
   document.querySelector('.site-header').addEventListener('pointerenter', hideMagnification);
   toggle.addEventListener('pointerenter', hideMagnification);
   panel.addEventListener('pointerenter', hideMagnification);
+  languageSwitch.addEventListener('pointerenter', hideMagnification);
+
+  function setLanguage(next, remember = true) {
+    if (!messages[next]) return;
+    language = next;
+    const text = messages[language];
+    root.lang = language;
+    map.setAttribute('aria-label', text.map);
+    document.getElementById('project-points').setAttribute('aria-label', text.projects);
+    panel.setAttribute('aria-label', text.about);
+    toggle.setAttribute('aria-label', text[toggle.getAttribute('aria-expanded') === 'true' ? 'close' : 'open']);
+    languageSwitch.setAttribute('aria-label', text.language);
+    for (const button of languageButtons) {
+      const selected = button.dataset.language === language;
+      button.setAttribute('aria-pressed', String(selected));
+      button.setAttribute('aria-label', text[button.dataset.language === 'en' ? 'english' : 'spanish']);
+    }
+    biographyParagraphs.forEach((paragraph, index) => { paragraph.textContent = text.biography[index]; });
+    document.getElementById('map-attribution').textContent = text.attribution;
+    status.textContent = text[mapLoadState === 'error' ? 'error' : 'loading'];
+    if (remember) {
+      try { localStorage.setItem('urquijoelg-language', language); } catch (_) {}
+    }
+  }
+  languageButtons.forEach(button => button.addEventListener('click', () => setLanguage(button.dataset.language)));
+
+  function biographyFrames() {
+    const control = toggle.getBoundingClientRect();
+    const style = getComputedStyle(panel);
+    const right = window.innerWidth - parseFloat(style.right);
+    const bottom = window.innerHeight - parseFloat(style.bottom);
+    const dx = control.left + control.width / 2 - right;
+    const dy = control.top + control.height / 2 - bottom;
+    return [
+      { opacity: 0, transform: `translate(${dx}px, ${dy}px) scale(0.025)` },
+      { opacity: 1, offset: 0.18 },
+      { opacity: 1, transform: 'translate(0px, 0px) scale(1)' }
+    ];
+  }
 
   function setAbout(open) {
     if ((toggle.getAttribute('aria-expanded') === 'true') === open) return;
     const version = ++biographyVersion;
+    const wasHidden = panel.hidden;
     if (open) panel.hidden = false;
     toggle.setAttribute('aria-expanded', String(open));
-    toggle.setAttribute('aria-label', open ? 'Close biography' : 'Open biography');
+    toggle.setAttribute('aria-label', messages[language][open ? 'close' : 'open']);
     hideMagnification();
-    const animation = panel.getAnimations().find(item => item.animationName === 'biography-appear');
-    if (animation && !reducedMotion.matches) {
+    if (!reducedMotion.matches) {
+      if (wasHidden || !biographyAnimation) {
+        biographyAnimation?.cancel();
+        biographyAnimation = panel.animate(biographyFrames(), {
+          duration: 650, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both'
+        });
+        if (!open) biographyAnimation.finish();
+      } else {
+        biographyAnimation.effect.setKeyframes(biographyFrames());
+      }
+      const animation = biographyAnimation;
       if (open) {
         animation.playbackRate = 1;
         animation.play();
@@ -327,6 +403,8 @@
         panel.hidden = true;
       }
     } else {
+      biographyAnimation?.cancel();
+      biographyAnimation = null;
       panel.hidden = !open;
     }
     toggle.focus({ preventScroll: true });
@@ -337,7 +415,7 @@
     if (event.key === 'Escape') setAbout(false);
   });
   document.addEventListener('pointerdown', event => {
-    if (!panel.hidden && !panel.contains(event.target) && !toggle.contains(event.target)) setAbout(false);
+    if (!panel.hidden && !panel.contains(event.target) && !toggle.contains(event.target) && !languageSwitch.contains(event.target)) setAbout(false);
   });
 
   window.addEventListener('resize', () => {
@@ -375,11 +453,16 @@
       }
       roads.sort((a, b) => a[0] - b[0]);
       render();
+      mapLoadState = 'loaded';
       status.hidden = true;
     } catch (error) {
-      status.textContent = 'The map could not be loaded. Please reload the page.';
+      mapLoadState = 'error';
+      status.textContent = messages[language].error;
       console.error('Map could not load:', error);
     }
   }
+  let savedLanguage = 'en';
+  try { savedLanguage = localStorage.getItem('urquijoelg-language') || 'en'; } catch (_) {}
+  setLanguage(messages[savedLanguage] ? savedLanguage : 'en', false);
   loadMap();
 })();
