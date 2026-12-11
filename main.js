@@ -16,11 +16,11 @@
   const languageButtons = [...languageSwitch.querySelectorAll('[data-language]')];
   const projectContainer = document.getElementById('project-points');
   const projects = [
-    { id: 'parte-aguas', title: 'parte.aguas', category: { en: 'Residential', es: 'Residencial' }, latitude: 25 + 10 / 60 + 5.3 / 3600,
+    { id: 'parte-aguas', title: 'parte.aguas', image: './assets/parte-aguas.webp', aspect: 2048 / 1441, category: { en: 'Residential', es: 'Residencial' }, latitude: 25 + 10 / 60 + 5.3 / 3600,
       longitude: -(99 + 53 / 60 + 34.7 / 3600), coordinates: '25°10′05.3″N 99°53′34.7″W' },
-    { id: 'centro-cultural', title: 'centro cultural santa catarina', category: { en: 'Cultural', es: 'Cultural' }, latitude: 25 + 40 / 60 + 14.5 / 3600,
+    { id: 'centro-cultural', title: 'centro cultural santa catarina', image: './assets/centro-cultural-santa-catarina.webp', aspect: 1494 / 1052, category: { en: 'Cultural', es: 'Cultural' }, latitude: 25 + 40 / 60 + 14.5 / 3600,
       longitude: -(100 + 24 / 60 + 56.3 / 3600), coordinates: '25°40′14.5″N 100°24′56.3″W' },
-    { id: 'rio-amazonas', title: 'rio amazonas 132', category: { en: 'Multifamily Housing', es: 'Vivienda multifamiliar' }, latitude: 25 + 39 / 60 + 37.3 / 3600,
+    { id: 'rio-amazonas', title: 'rio amazonas 132', image: './assets/rio-amazonas-132.webp', aspect: 2048 / 1441, category: { en: 'Multifamily Housing', es: 'Vivienda multifamiliar' }, latitude: 25 + 39 / 60 + 37.3 / 3600,
       longitude: -(100 + 21 / 60 + 56.6 / 3600), coordinates: '25°39′37.3″N 100°21′56.6″W' }
   ];
   let projectFrame = 0;
@@ -32,14 +32,14 @@
       panel: 'Project panel', open: 'Open panel', close: 'Close panel',
       loading: 'Loading map…', error: 'The map could not be loaded. Please reload the page.',
       language: 'Language', english: 'English', spanish: 'Spanish',
-      attribution: '© OpenStreetMap contributors', preview: 'Project image placeholder'
+      attribution: '© OpenStreetMap contributors', preview: 'Project image'
     },
     es: {
       map: 'Mapa de calles de Monterrey a Montemorelos', projects: 'Proyectos',
       panel: 'Panel de proyectos', open: 'Abrir panel', close: 'Cerrar panel',
       loading: 'Cargando mapa…', error: 'No se pudo cargar el mapa. Vuelve a cargar la página.',
       language: 'Idioma', english: 'Inglés', spanish: 'Español',
-      attribution: '© Colaboradores de OpenStreetMap', preview: 'Imagen provisional del proyecto'
+      attribution: '© Colaboradores de OpenStreetMap', preview: 'Imagen del proyecto'
     }
   };
   let language = 'en';
@@ -411,9 +411,15 @@
       const preview = document.createElement('img');
       preview.className = 'project-preview';
       preview.dataset.project = item.id;
-      preview.src = './assets/project-placeholder.svg';
+      preview.src = item.image;
       preview.hidden = true;
       previewContainer.append(preview);
+      const previewLabel = document.createElement('p');
+      previewLabel.className = 'project-preview-label';
+      previewLabel.dataset.project = item.id;
+      previewLabel.textContent = item.title;
+      previewLabel.hidden = true;
+      previewContainer.append(previewLabel);
       const control = document.createElement('button');
       control.className = 'project-control';
       control.type = 'button';
@@ -452,12 +458,16 @@
       });
       element.append(dot, control);
       projectContainer.append(element);
-      Object.assign(item, { element, surface, color, control, preview });
+      Object.assign(item, { element, surface, color, control, preview, previewLabel });
     }
   }
 
   function updateProjectInfo() {
     const item = projects.find(project => project.id === (pinnedProject || hoveredProject));
+    for (const project of projects) {
+      if (project.previewLabel) project.previewLabel.hidden = project.preview.hidden || project !== item;
+      if (project.preview) project.preview.classList.toggle('is-active', project === item);
+    }
     info.hidden = !item;
     if (!item) {
       delete info.dataset.project;
@@ -492,10 +502,11 @@
   function placePreview(item) {
     const width = window.innerWidth;
     const height = availableMapHeight();
-    const upper = document.querySelector('.site-header').getBoundingClientRect().bottom + 16;
-    let imageWidth = width <= 600 ? Math.min(248, width * 0.64) : 248 + Math.random() * 72;
+    const upper = document.querySelector('.site-header').getBoundingClientRect().bottom + 36;
+    let imageWidth = width <= 600 ? Math.min(360, width * 0.86) : 440 + Math.random() * 120;
+    imageWidth = Math.min(imageWidth, width - 24, (height - upper - 30) * item.aspect);
     for (let scale = 0; scale < 9; scale++, imageWidth *= 0.84) {
-      const imageHeight = imageWidth * 0.75;
+      const imageHeight = imageWidth / item.aspect;
       const maxX = width - imageWidth - 12, maxY = height - imageHeight - 28;
       if (maxX < 12 || maxY < upper) continue;
       for (let attempt = 0; attempt < 80; attempt++) {
@@ -505,7 +516,9 @@
         const coversPoint = projects.some(project => project.screen &&
           project.screen[0] + 36 > box.left && project.screen[0] - 36 < box.right &&
           project.screen[1] + 36 > box.top && project.screen[1] - 36 < box.bottom);
-        if (coversPoint) continue;
+        // Markers remain above the images; prefer a clear placement, then keep
+        // the larger photo size instead of shrinking it around nearby points.
+        if (attempt < 64 && coversPoint) continue;
         const overlapsImage = projects.some(project => project !== item && !project.preview.hidden && project.previewBox &&
           project.previewBox.right + 10 > box.left && project.previewBox.left - 10 < box.right &&
           project.previewBox.bottom + 10 > box.top && project.previewBox.top - 10 < box.bottom);
@@ -513,6 +526,7 @@
         if (attempt < 70 && item.previewBox && Math.hypot(left - item.previewBox.left, top - item.previewBox.top) < 24) continue;
         item.previewBox = box;
         Object.assign(item.preview.style, { left: `${left}px`, top: `${top}px`, width: `${imageWidth}px`, height: `${imageHeight}px` });
+        Object.assign(item.previewLabel.style, { left: `${left}px`, top: `${top - 20}px` });
         return true;
       }
     }
