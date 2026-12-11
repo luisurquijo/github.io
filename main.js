@@ -95,7 +95,9 @@
     const width = window.innerWidth;
     const height = window.innerHeight;
     const ratio = window.devicePixelRatio || 1;
+    const ratioChanged = mapPixelRatio !== ratio;
     mapPixelRatio = ratio;
+    if (ratioChanged) measureProjectLabels();
     const northWest = project(-100.70, 25.91);
     const southEast = project(-99.73, 25.08);
     const narrow = width <= 600;
@@ -109,18 +111,44 @@
     const regionWidth = narrow ? 65000 : southEast[0] - northWest[0];
     const regionHeight = narrow ? 125000 : southEast[1] - northWest[1];
     let scale = Math.min(width * 0.91 / regionWidth, height * 0.86 / regionHeight);
-    const bearing = narrow ? Math.PI * 0.23 : 0;
+    const mobileHeight = Math.max(0, Math.min(1, (height - 600) / 160));
+    const mobileAspect = Math.max(0, Math.min(1, (0.65 - width / height) / 0.15));
+    const bearing = narrow ? Math.PI * (0.1 + 0.13 * Math.min(mobileHeight, mobileAspect)) : 0;
     const cosine = Math.cos(bearing);
     const sine = Math.sin(bearing);
+    let screenCenterY = height / 2;
     // Fit the inverse-rotated viewport inside the data rectangle, including its corners.
     const horizontalRoom = Math.min(center[0] - dataNorthWest[0], dataSouthEast[0] - center[0]);
     const verticalRoom = Math.min(center[1] - dataNorthWest[1], dataSouthEast[1] - center[1]);
     scale = Math.max(scale,
       (width * Math.abs(cosine) + height * Math.abs(sine)) / (2 * horizontalRoom),
       (width * Math.abs(sine) + height * Math.abs(cosine)) / (2 * verticalRoom)) * 1.015;
+    if (narrow) {
+      const sites = projects.map(item => {
+        const [x, y] = project(item.longitude, item.latitude);
+        return [x * cosine - y * sine, x * sine + y * cosine];
+      });
+      const middleX = (Math.min(...sites.map(site => site[0])) + Math.max(...sites.map(site => site[0]))) / 2;
+      const middleY = (Math.min(...sites.map(site => site[1])) + Math.max(...sites.map(site => site[1]))) / 2;
+      center[0] = middleX * cosine + middleY * sine;
+      center[1] = -middleX * sine + middleY * cosine;
+      const safeTop = document.querySelector('.site-header').getBoundingClientRect().bottom + 56;
+      screenCenterY = (safeTop + height - 62) / 2;
+      scale = 0;
+      // Keep all project anchors clear of the header while the rotated road
+      // dataset still covers every screen corner.
+      for (const [x, y] of [[0, 0], [width, 0], [width, height], [0, height]]) {
+        const dx = x - width / 2, dy = y - screenCenterY;
+        const u = dx * cosine + dy * sine, v = -dx * sine + dy * cosine;
+        scale = Math.max(scale,
+          u >= 0 ? u / (dataSouthEast[0] - center[0]) : -u / (center[0] - dataNorthWest[0]),
+          v >= 0 ? v / (dataSouthEast[1] - center[1]) : -v / (center[1] - dataNorthWest[1]));
+      }
+      scale *= 1.015;
+    }
     const screen = (x, y) => [
       ((x - center[0]) * cosine - (y - center[1]) * sine) * scale + width / 2,
-      ((x - center[0]) * sine + (y - center[1]) * cosine) * scale + height / 2
+      ((x - center[0]) * sine + (y - center[1]) * cosine) * scale + screenCenterY
     ];
     for (const item of projects) item.screen = screen(...project(item.longitude, item.latitude));
     const white = base.getContext('2d', { alpha: false });
@@ -407,7 +435,43 @@
     for (const item of projects) {
       const titleStyle = getComputedStyle(item.titleElement);
       context.font = `400 11px ${titleStyle.fontFamily}`;
-      item.titleWidth = context.measureText(item.title).width;
+      const metrics = context.measureText(item.title);
+      const ratio = window.devicePixelRatio || 1;
+      const sample = document.createElement('canvas');
+      sample.width = Math.ceil((metrics.width + 16) * ratio);
+      sample.height = Math.ceil(40 * ratio);
+      const ink = sample.getContext('2d', { willReadFrequently: true });
+      ink.scale(ratio, ratio);
+      ink.font = context.font;
+      ink.fillText(item.title, 8, 24);
+      const pixels = ink.getImageData(0, 0, sample.width, sample.height).data;
+      let inkTop = sample.height, inkBottom = 0, inkLeft = sample.width, inkRight = 0;
+      for (let row = 0; row < sample.height; row++) {
+        for (let column = 0; column < sample.width; column++) {
+          if (pixels[(row * sample.width + column) * 4 + 3] < 104) continue;
+          inkTop = Math.min(inkTop, row);
+          inkBottom = Math.max(inkBottom, row + 1);
+          inkLeft = Math.min(inkLeft, column);
+          inkRight = Math.max(inkRight, column + 1);
+        }
+      }
+      // Center the visible letters, including ascenders and descenders, rather
+      // than the font's asymmetric line box and side bearings.
+      item.titleWidth = (inkRight - inkLeft) / ratio;
+      item.titleLeftOffset = 8 - inkLeft / ratio;
+      item.titleRightOffset = metrics.width - (inkRight / ratio - 8);
+      const line = document.createElement('span');
+      line.style.cssText = 'position:fixed;left:-10000px;top:0;visibility:hidden;display:block;width:max-content;margin:0;padding:0;border:0;';
+      line.style.font = context.font;
+      line.style.lineHeight = '13px';
+      line.append(document.createTextNode(item.title));
+      const baseline = document.createElement('span');
+      baseline.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline;';
+      line.append(baseline);
+      document.body.append(line);
+      const baselineOffset = baseline.getBoundingClientRect().top - line.getBoundingClientRect().top;
+      line.remove();
+      item.titleOffsetY = 6.5 - baselineOffset + 24 - (inkTop + inkBottom) / (2 * ratio) - 1 / ratio;
       const coordinateStyle = getComputedStyle(item.coordinateElement);
       context.font = `${coordinateStyle.fontSize} ${coordinateStyle.fontFamily}`;
       item.coordinateWidth = Math.ceil(context.measureText(item.coordinates).width);
@@ -450,7 +514,7 @@
     let moving = false;
     for (const item of projects) {
       if (!item.screen || !item.element) continue;
-      item.position = warpMapPoint(...item.screen, radius);
+      item.position = warpMapPoint(...item.screen, radius).map(value => Math.round(value * mapPixelRatio) / mapPixelRatio);
       const near = pointer && distortionTarget > 0 && Math.hypot(item.screen[0] - pointer[0], item.screen[1] - pointer[1]) <= radius;
       const overLabel = !touch && distortionTarget > 0 && item.open && pointer && item.box &&
         pointer[0] >= item.box.left - 4 && pointer[0] <= item.box.right + 4 &&
@@ -468,7 +532,7 @@
     const ordered = projects.filter(item => item.position).sort((a, b) => a.position[0] - b.position[0]);
     for (const item of ordered) {
       const [x, y] = item.position;
-      const naturalWidth = Math.max(64, Math.ceil(item.titleWidth) + 40);
+      const naturalWidth = Math.max(224, item.titleWidth + 32, item.coordinateWidth + 32);
       const neighbor = ordered.find(other => other !== item && Math.hypot(other.position[0] - x, other.position[1] - y) < radius * 2);
       const leftRoom = x + 4, rightRoom = window.innerWidth - x + 4;
       if (item.leftward == null) {
@@ -478,6 +542,7 @@
       }
       const leftward = item.leftward;
       const width = Math.max(32, Math.min(naturalWidth, leftward ? leftRoom : rightRoom));
+      item.expandedWidth = width;
       const progress = item.progress;
       const currentWidth = 32 + (width - 32) * progress;
       // One surface forms both the circle and the bar. Its rounded cap stays
@@ -494,7 +559,10 @@
         ? `${16 * (1 - progress)}px 16px 16px ${16 * (1 - progress)}px`
         : `16px ${16 * (1 - progress)}px ${16 * (1 - progress)}px 16px`;
       item.copy.style.opacity = String(smoothStep((progress - 0.3) / 0.7));
-      item.titleElement.style.fontSize = `${11 * Math.min(1, Math.max(1, width - 40) / item.titleWidth)}px`;
+      const titleScale = Math.min(1, Math.max(1, width - 32) / item.titleWidth);
+      item.titleElement.style.fontSize = `${11 * titleScale}px`;
+      item.titleElement.style.setProperty('--title-offset-x', `${(leftward ? item.titleLeftOffset : item.titleRightOffset) * titleScale}px`);
+      item.titleElement.style.setProperty('--title-offset-y', `${item.titleOffsetY * titleScale}px`);
       paintInvertedMap(item.surface, currentLeft, currentTop, currentWidth);
       item.box = { left: currentLeft, right: currentLeft + currentWidth, top: currentTop, bottom: currentTop + 32 };
     }
@@ -502,20 +570,24 @@
     for (const item of ordered) {
       const [x, y] = item.position;
       const width = item.coordinateWidth;
-      const desiredLeft = item.leftward ? item.box.right - 27 - width : item.box.left + 27;
+      const desiredLeft = item.leftward ? item.box.left + 16 : item.box.right - 16 - width;
       let left = Math.max(12, Math.min(window.innerWidth - width - 12, desiredLeft));
       let top = item.box.bottom + 6;
+      const minLeft = Math.max(12, item.box.left);
+      const maxLeft = Math.min(window.innerWidth - width - 12, item.box.right - width);
       const obstacles = ordered.filter(other => other !== item).map(other => other.box).concat(placedCoordinates);
       for (let attempt = 0; attempt < 8; attempt++) {
         const collision = obstacles.find(box => left < box.right + 4 && left + width > box.left - 4 && top < box.bottom + 4 && top + 13 > box.top - 4);
         if (!collision) break;
-        if (collision.right + 6 + width <= window.innerWidth - 12) left = collision.right + 6;
-        else if (collision.left - 6 - width >= 12) left = collision.left - 6 - width;
+        if (collision.right + 6 <= maxLeft) left = Math.max(minLeft, collision.right + 6);
+        else if (collision.left - 6 - width >= minLeft) left = Math.min(maxLeft, collision.left - 6 - width);
         else top = collision.bottom + 6;
       }
       item.coordinateElement.style.left = `${left - x}px`;
       item.coordinateElement.style.top = `${top - y}px`;
-      item.coordinateElement.style.opacity = String(smoothStep((item.progress - 0.45) / 0.55));
+      const revealRange = Math.max(1, Math.min(16, item.expandedWidth - width - 16));
+      const covered = smoothStep((item.box.right - item.box.left - width - 16) / revealRange);
+      item.coordinateElement.style.opacity = String(covered * smoothStep((item.progress - 0.8) / 0.2));
       if (item.progress) placedCoordinates.push({ left, right: left + width, top, bottom: top + 13 });
     }
     if (moving) projectFrame = requestAnimationFrame(drawProjects);
