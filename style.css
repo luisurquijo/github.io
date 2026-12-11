@@ -5,6 +5,7 @@
   font-synthesis: none;
   --background: rgb(20, 20, 20);
   --foreground: #f2f0ef;
+  --body-font: "tonos", sans-serif;
   background: var(--background);
   color: var(--foreground);
   --edge: 14px;
@@ -35,6 +36,8 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
   position: fixed;
   display: none;
   pointer-events: none;
+  -webkit-mask-image: radial-gradient(closest-side, #000 calc(100% - 2px), transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 calc(100% - 2px), transparent 100%);
 }
 #map.is-magnifying #lens-map { display: block; }
 #project-points { pointer-events: none; }
@@ -66,36 +69,48 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
   cursor: pointer;
 }
 .about-toggle span { position: absolute; width: 24px; height: 24px; left: 10px; top: 10px; transition: transform 180ms ease; }
-.about-toggle span::before, .about-toggle span::after { content: ""; position: absolute; background: var(--foreground); }
+.about-toggle span::before, .about-toggle span::after { content: ""; position: absolute; background: var(--foreground); transition: width 180ms ease, height 180ms ease, left 180ms ease, top 180ms ease; }
 .about-toggle span::before { width: 24px; height: 2px; top: 11px; left: 0; }
 .about-toggle span::after { width: 2px; height: 24px; left: 11px; top: 0; }
 .about-toggle[aria-expanded="true"] span { transform: rotate(45deg); }
+/* Optical correction for the antialiasing of the diagonal strokes. */
+.about-toggle[aria-expanded="true"] span::before { height: 2.6px; top: 10.7px; }
+.about-toggle[aria-expanded="true"] span::after { width: 2.6px; left: 10.7px; }
 .about-panel {
   position: fixed;
   z-index: 4;
   right: max(var(--edge), env(safe-area-inset-right));
   bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 52px);
   width: min(430px, calc(100vw - 2 * var(--edge)));
-  max-height: calc(100dvh - 130px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
+  overflow: visible;
   padding: 0;
   background: transparent;
   border: 0;
   text-align: right;
   text-shadow: 0 0 8px #141414, 0 0 4px #141414;
   font-size: 13px;
+  font-family: var(--body-font);
   line-height: 1.8;
 }
+.about-panel:not([hidden]) { animation: biography-unfold 500ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 .about-panel p { margin: 0; color: var(--foreground); }
 .about-panel p + p { margin-top: 1.3em; }
+
+@keyframes biography-unfold {
+  from { opacity: 0; transform: translateY(12px); clip-path: inset(100% 0 0 0); }
+  to { opacity: 1; transform: translateY(0); clip-path: inset(0); }
+}
 
 @media (max-width: 600px) {
   :root { --lens-radius: 56px; --edge: 12px; }
   .site-header h1 { font-size: 14px; }
+  .about-panel { font-size: 12.5px; line-height: 1.6; }
   .map-credit { max-width: calc(100vw - 100px); font-size: 7px; }
 }
+@media (max-height: 600px) {
+  .about-panel { width: min(640px, calc(100vw - 2 * var(--edge))); font-size: 12px; line-height: 1.5; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .about-toggle span { transition: none; }
+  .about-toggle span, .about-toggle span::before, .about-toggle span::after { transition: none; }
+  .about-panel:not([hidden]) { animation: none; }
 }

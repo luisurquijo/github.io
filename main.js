@@ -16,9 +16,21 @@
   let resizeFrame = 0;
   let pointerFrame = 0;
   let pointer = null;
-  let raster = null;
-  let pixelRatio = 1;
-  let lensImage = null;
+  let screenRoads = [];
+  let roadGrid = new Map();
+  const gridSize = 48;
+  const warpLookup = Float32Array.from({ length: 1025 }, (_, index) => {
+    const sourceRadius = index / 1024;
+    let destinationRadius = Math.min(1, sourceRadius * 2);
+    for (let step = 0; step < 7; step++) {
+      const square = destinationRadius * destinationRadius;
+      const inverse = destinationRadius * (1 - 0.5 * (1 - square) ** 2);
+      const derivative = 0.5 + 3 * square - 2.5 * square * square;
+      destinationRadius = Math.max(0, Math.min(1,
+        destinationRadius - (inverse - sourceRadius) / derivative));
+    }
+    return destinationRadius;
+  });
 
   function project(lon, lat) {
     return [(lon - origin[0]) * 111319.4908,
@@ -31,7 +43,6 @@
     const width = window.innerWidth;
     const height = window.innerHeight;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    pixelRatio = ratio;
     const northWest = project(-100.70, 25.91);
     const southEast = project(-99.73, 25.08);
     const narrow = width <= 600;
@@ -65,78 +76,136 @@
     white.lineJoin = 'round';
     white.fillStyle = 'rgb(20, 20, 20)';
     white.fillRect(0, 0, width, height);
+    screenRoads = [];
+    roadGrid = new Map();
 
     for (const [group, , coordinates] of roads) {
       const path = new Path2D();
-      path.moveTo(...screen(coordinates[0], coordinates[1]));
+      const points = new Float32Array(coordinates.length);
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (let i = 0; i < coordinates.length; i += 2) {
+        const [x, y] = screen(coordinates[i], coordinates[i + 1]);
+        points[i] = x;
+        points[i + 1] = y;
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      }
+      path.moveTo(points[0], points[1]);
       for (let i = 2; i < coordinates.length; i += 2) {
-        path.lineTo(...screen(coordinates[i], coordinates[i + 1]));
+        path.lineTo(points[i], points[i + 1]);
       }
       white.lineWidth = 0.10;
       white.strokeStyle = roadShades[group];
       white.stroke(path);
+      if (maxX < -70 || minX > width + 70 || maxY < -70 || minY > height + 70) continue;
+      const id = screenRoads.length;
+      screenRoads.push({ group, points, minX, minY, maxX, maxY });
+      const firstX = Math.floor(Math.max(-70, minX) / gridSize);
+      const lastX = Math.floor(Math.min(width + 70, maxX) / gridSize);
+      const firstY = Math.floor(Math.max(-70, minY) / gridSize);
+      const lastY = Math.floor(Math.min(height + 70, maxY) / gridSize);
+      for (let row = firstY; row <= lastY; row++) {
+        for (let column = firstX; column <= lastX; column++) {
+          const key = `${column},${row}`;
+          if (!roadGrid.has(key)) roadGrid.set(key, []);
+          roadGrid.get(key).push(id);
+        }
+      }
     }
-    raster = white.getImageData(0, 0, base.width, base.height);
     if (pointer) drawLens();
   }
 
   function drawLens() {
-    if (!raster || !pointer) return;
+    if (!screenRoads.length || !pointer) return;
     const radius = parseFloat(getComputedStyle(root).getPropertyValue('--lens-radius'));
-    const deviceRadius = radius * pixelRatio;
-    const size = Math.ceil(deviceRadius * 2);
-    const centerX = pointer[0] * pixelRatio;
-    const centerY = pointer[1] * pixelRatio;
-    const left = Math.floor(centerX - deviceRadius);
-    const top = Math.floor(centerY - deviceRadius);
+    const ratio = Math.max(window.devicePixelRatio || 1, 2);
+    const size = Math.ceil(radius * ratio * 2);
+    const [centerX, centerY] = pointer;
+    const left = Math.floor((centerX - radius) * ratio) / ratio;
+    const top = Math.floor((centerY - radius) * ratio) / ratio;
     if (lens.width !== size || lens.height !== size) {
       lens.width = lens.height = size;
-      lensImage = null;
     }
     const context = lens.getContext('2d');
-    if (!lensImage) lensImage = context.createImageData(size, size);
-    const output = lensImage.data;
-    const source = raster.data;
-    const sourceWidth = raster.width;
-    const radiusSquared = deviceRadius * deviceRadius;
-    output.fill(0);
-
-    for (let y = 0; y < size; y++) {
-      const dy = top + y + 0.5 - centerY;
-      for (let x = 0; x < size; x++) {
-        const dx = left + x + 0.5 - centerX;
-        const distanceSquared = dx * dx + dy * dy;
-        if (distanceSquared >= radiusSquared) continue;
-        // Inverse radial warp: 2x at the center, identity and matching
-        // slope at the edge, so the streets join without a visible rim.
-        const falloff = 1 - distanceSquared / radiusSquared;
-        const factor = 1 - 0.5 * falloff * falloff;
-        const sx = Math.max(0, Math.min(sourceWidth - 1, centerX + dx * factor - 0.5));
-        const sy = Math.max(0, Math.min(raster.height - 1, centerY + dy * factor - 0.5));
-        const x0 = Math.floor(sx);
-        const y0 = Math.floor(sy);
-        const x1 = Math.min(x0 + 1, sourceWidth - 1);
-        const y1 = Math.min(y0 + 1, raster.height - 1);
-        const fx = sx - x0;
-        const fy = sy - y0;
-        const a = (y0 * sourceWidth + x0) * 4;
-        const b = (y0 * sourceWidth + x1) * 4;
-        const c = (y1 * sourceWidth + x0) * 4;
-        const d = (y1 * sourceWidth + x1) * 4;
-        const target = (y * size + x) * 4;
-        for (let channel = 0; channel < 3; channel++) {
-          const upper = source[a + channel] * (1 - fx) + source[b + channel] * fx;
-          const lower = source[c + channel] * (1 - fx) + source[d + channel] * fx;
-          output[target + channel] = upper * (1 - fy) + lower * fy;
-        }
-        output[target + 3] = 255;
+    const radiusSquared = radius * radius;
+    const candidates = new Set();
+    for (let row = Math.floor((centerY - radius) / gridSize); row <= Math.floor((centerY + radius) / gridSize); row++) {
+      for (let column = Math.floor((centerX - radius) / gridSize); column <= Math.floor((centerX + radius) / gridSize); column++) {
+        for (const id of roadGrid.get(`${column},${row}`) || []) candidates.add(id);
       }
     }
-    context.putImageData(lensImage, 0, 0);
-    lens.style.left = `${left / pixelRatio}px`;
-    lens.style.top = `${top / pixelRatio}px`;
-    lens.style.width = `${size / pixelRatio}px`;
-    lens.style.height = `${size / pixelRatio}px`;
+    const warp = (x, y) => {
+      const dx = x - centerX, dy = y - centerY;
+      const distance = Math.hypot(dx, dy);
+      if (distance >= radius || distance === 0) return [x, y];
+      const position = distance / radius * 1024;
+      const index = Math.floor(position);
+      const fraction = position - index;
+      const destination = warpLookup[index] * (1 - fraction) + warpLookup[index + 1] * fraction;
+      const factor = destination * radius / distance;
+      return [centerX + dx * factor, centerY + dy * factor];
+    };
+    context.setTransform(ratio, 0, 0, ratio, -left * ratio, -top * ratio);
+    context.clearRect(left, top, size / ratio, size / ratio);
+    context.save();
+    context.beginPath();
+    context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+    context.clip();
+    context.fillStyle = 'rgb(20, 20, 20)';
+    context.fillRect(left, top, size / ratio, size / ratio);
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.lineWidth = 0.10;
+
+    // Redraw the original street geometry at the lens's native resolution.
+    // Subdivide only the part of each segment inside the distortion.
+    const paths = roadShades.map(() => new Path2D());
+    for (const id of candidates) {
+      const road = screenRoads[id];
+      const boxX = Math.max(road.minX - centerX, 0, centerX - road.maxX);
+      const boxY = Math.max(road.minY - centerY, 0, centerY - road.maxY);
+      if (boxX * boxX + boxY * boxY >= radiusSquared) continue;
+      const points = road.points;
+      const path = paths[road.group];
+      path.moveTo(...warp(points[0], points[1]));
+      for (let i = 2; i < points.length; i += 2) {
+        const ax = points[i - 2], ay = points[i - 1];
+        const bx = points[i], by = points[i + 1];
+        const dx = bx - ax, dy = by - ay;
+        const lengthSquared = dx * dx + dy * dy;
+        const qx = ax - centerX, qy = ay - centerY;
+        const b = 2 * (qx * dx + qy * dy);
+        const c = qx * qx + qy * qy - radiusSquared;
+        const discriminant = b * b - 4 * lengthSquared * c;
+        if (lengthSquared === 0 || discriminant <= 0) {
+          path.lineTo(bx, by);
+          continue;
+        }
+        const root = Math.sqrt(discriminant);
+        const entry = Math.max(0, (-b - root) / (2 * lengthSquared));
+        const exit = Math.min(1, (-b + root) / (2 * lengthSquared));
+        if (entry >= exit) {
+          path.lineTo(bx, by);
+          continue;
+        }
+        if (entry > 0) path.lineTo(ax + dx * entry, ay + dy * entry);
+        const steps = Math.max(1, Math.ceil((exit - entry) * Math.sqrt(lengthSquared)));
+        for (let step = 1; step <= steps; step++) {
+          const t = entry + (exit - entry) * step / steps;
+          path.lineTo(...warp(ax + dx * t, ay + dy * t));
+        }
+        if (exit < 1) path.lineTo(bx, by);
+      }
+    }
+    for (let group = 0; group < paths.length; group++) {
+      context.strokeStyle = roadShades[group];
+      context.stroke(paths[group]);
+    }
+    context.restore();
+    lens.style.left = `${left}px`;
+    lens.style.top = `${top}px`;
+    lens.style.width = `${size / ratio}px`;
+    lens.style.height = `${size / ratio}px`;
     map.classList.add('is-magnifying');
   }
 
