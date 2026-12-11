@@ -11,8 +11,8 @@
   <link rel="shortcut icon" href="/favicon.ico">
   <link rel="preconnect" href="https://use.typekit.net" crossorigin>
   <link rel="stylesheet" href="https://use.typekit.net/jwq6bxx.css">
-  <link rel="stylesheet" href="./style.css?v=project-alignment-8">
-  <script src="./main.js?v=project-alignment-8" defer></script>
+  <link rel="stylesheet" href="./style.css?v=floating-projects-9">
+  <script src="./main.js?v=floating-projects-9" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -27,24 +27,24 @@
     <canvas id="street-map" aria-hidden="true"></canvas>
     <canvas id="lens-map" aria-hidden="true"></canvas>
     <p id="map-status" class="map-status" role="status">Loading map…</p>
+    <div id="project-previews" aria-hidden="true"></div>
     <div id="project-points" aria-label="Projects"></div>
   </main>
 
-  <aside id="about-panel" class="about-panel" role="region"
-    aria-label="About Luis Urquijo" hidden>
-    <p>Luis Urquijo is an architecture student at Universidad de Monterrey whose approach to design is driven by curiosity, questioning, and experimentation. He understands architecture as an ongoing process that extends beyond the completion of a project, where spaces can offer possibilities beyond those initially envisioned by their designer, waiting to be discovered and reinterpreted by the people who inhabit them.</p>
-    <p>His design process is grounded in exploration and hands-on thinking. Through drawing, model-making, and material experimentation, he seeks to understand ideas by making, constantly questioning established methods and looking for alternative ways to develop and communicate them. He values critical thinking, attention to detail, and the willingness to challenge assumptions, approaching each project as an opportunity to explore new possibilities.</p>
-  </aside>
-
-  <button id="about-toggle" class="about-toggle" type="button"
-    aria-expanded="false" aria-controls="about-panel" aria-label="Open biography">
-    <span aria-hidden="true"></span>
-  </button>
-
-  <footer class="map-credit">
-    <a id="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
-    <span aria-hidden="true"> / </span>
-    <a href="https://download.geofabrik.de/north-america/mexico.html" target="_blank" rel="noopener">Geofabrik</a>
-  </footer>
+  <section id="bottom-drawer" class="bottom-drawer" aria-label="Project panel">
+    <div id="project-info" class="project-info" aria-live="polite" hidden>
+      <p id="project-title" class="project-title"></p>
+      <p id="project-category" class="project-category"></p>
+    </div>
+    <button id="drawer-toggle" class="drawer-toggle" type="button"
+      aria-expanded="false" aria-controls="bottom-drawer" aria-label="Open panel">
+      <span aria-hidden="true"></span>
+    </button>
+    <footer class="map-credit">
+      <a id="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+      <span aria-hidden="true"> / </span>
+      <a href="https://download.geofabrik.de/north-america/mexico.html" target="_blank" rel="noopener">Geofabrik</a>
+    </footer>
+  </section>
 </body>
 </html>

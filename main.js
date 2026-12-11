@@ -6,43 +6,40 @@
   const base = document.getElementById('street-map');
   const lens = document.getElementById('lens-map');
   const status = document.getElementById('map-status');
-  const toggle = document.getElementById('about-toggle');
-  const panel = document.getElementById('about-panel');
+  const toggle = document.getElementById('drawer-toggle');
+  const drawer = document.getElementById('bottom-drawer');
+  const info = document.getElementById('project-info');
+  const infoTitle = document.getElementById('project-title');
+  const infoCategory = document.getElementById('project-category');
+  const previewContainer = document.getElementById('project-previews');
   const languageSwitch = document.getElementById('language-switch');
   const languageButtons = [...languageSwitch.querySelectorAll('[data-language]')];
-  const biographyParagraphs = [...panel.querySelectorAll('p')];
   const projectContainer = document.getElementById('project-points');
   const projects = [
-    { id: 'parte-aguas', title: 'parte.aguas', latitude: 25 + 10 / 60 + 5.3 / 3600,
+    { id: 'parte-aguas', title: 'parte.aguas', category: { en: 'Residential', es: 'Residencial' }, latitude: 25 + 10 / 60 + 5.3 / 3600,
       longitude: -(99 + 53 / 60 + 34.7 / 3600), coordinates: '25°10′05.3″N 99°53′34.7″W' },
-    { id: 'centro-cultural', title: 'centro cultural santa catarina', latitude: 25 + 40 / 60 + 14.5 / 3600,
+    { id: 'centro-cultural', title: 'centro cultural santa catarina', category: { en: 'Cultural', es: 'Cultural' }, latitude: 25 + 40 / 60 + 14.5 / 3600,
       longitude: -(100 + 24 / 60 + 56.3 / 3600), coordinates: '25°40′14.5″N 100°24′56.3″W' },
-    { id: 'rio-amazonas', title: 'rio amazonas 132', latitude: 25 + 39 / 60 + 37.3 / 3600,
+    { id: 'rio-amazonas', title: 'rio amazonas 132', category: { en: 'Multifamily Housing', es: 'Vivienda multifamiliar' }, latitude: 25 + 39 / 60 + 37.3 / 3600,
       longitude: -(100 + 21 / 60 + 56.6 / 3600), coordinates: '25°39′37.3″N 100°21′56.6″W' }
   ];
   let projectFrame = 0;
-  let projectPreviousTime = 0;
   let pinnedProject = null;
   let lensPatch = null;
   const messages = {
     en: {
       map: 'Street map from Monterrey to Montemorelos', projects: 'Projects',
-      about: 'About Luis Urquijo', open: 'Open biography', close: 'Close biography',
+      panel: 'Project panel', open: 'Open panel', close: 'Close panel',
       loading: 'Loading map…', error: 'The map could not be loaded. Please reload the page.',
       language: 'Language', english: 'English', spanish: 'Spanish',
-      attribution: '© OpenStreetMap contributors',
-      biography: biographyParagraphs.map(paragraph => paragraph.textContent)
+      attribution: '© OpenStreetMap contributors', preview: 'Project image placeholder'
     },
     es: {
       map: 'Mapa de calles de Monterrey a Montemorelos', projects: 'Proyectos',
-      about: 'Sobre Luis Urquijo', open: 'Abrir semblanza', close: 'Cerrar semblanza',
+      panel: 'Panel de proyectos', open: 'Abrir panel', close: 'Cerrar panel',
       loading: 'Cargando mapa…', error: 'No se pudo cargar el mapa. Vuelve a cargar la página.',
       language: 'Idioma', english: 'Inglés', spanish: 'Español',
-      attribution: '© Colaboradores de OpenStreetMap',
-      biography: [
-        'Luis Urquijo es estudiante de arquitectura en la Universidad de Monterrey. Su aproximación al diseño nace de la curiosidad, el cuestionamiento y la experimentación. Entiende la arquitectura como un proceso continuo que va más allá de la conclusión de un proyecto: los espacios pueden ofrecer posibilidades que sus diseñadores no habían previsto, a la espera de que quienes los habitan las descubran y reinterpreten.',
-        'Su proceso de diseño se basa en la exploración y en pensar a través del hacer. Mediante el dibujo, la elaboración de maquetas y la experimentación con materiales, busca comprender las ideas al llevarlas a la práctica, cuestionando constantemente los métodos establecidos y buscando otras formas de desarrollarlas y comunicarlas. Valora el pensamiento crítico, la atención al detalle y la disposición a cuestionar lo que se da por hecho, y aborda cada proyecto como una oportunidad para explorar nuevas posibilidades.'
-      ]
+      attribution: '© Colaboradores de OpenStreetMap', preview: 'Imagen provisional del proyecto'
     }
   };
   let language = 'en';
@@ -55,20 +52,25 @@
   let resizeFrame = 0;
   let pointerFrame = 0;
   let pointer = null;
+  let pointerKind = 'mouse';
   let distortionStrength = 0;
   let distortionTarget = 0;
   let distortionFrom = 0;
   let distortionStarted = 0;
   let distortionDuration = 0;
-  let biographyFrame = 0;
-  let biographyProgress = 0;
-  let biographyTarget = 0;
-  let biographyPreviousTime = 0;
-  let biographyMesh = null;
+  let drawerOpen = false;
+  let drawerClosing = false;
+  let drawerCloseTimer = 0;
+  let drawerVersion = 0;
+  let drawerClosedHeight = 52;
+  let drawerOpenHeight = Math.max(52, window.innerHeight * 0.25);
+  let hoveredProject = null;
+  let lastRenderKey = '';
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let screenRoads = [];
   let roadGrid = new Map();
   let mapPixelRatio = 1;
+  let pointSize = 32;
   const gridSize = 48;
   const warpLookup = Float32Array.from({ length: 1025 }, (_, index) => {
     const sourceRadius = index / 1024;
@@ -90,67 +92,74 @@
         Math.asinh(Math.tan(lat * Math.PI / 180))) * earthRadius];
   }
 
+  function availableMapHeight() {
+    return Math.max(80, window.innerHeight - (drawerOpen || drawerClosing ? drawerOpenHeight : drawerClosedHeight));
+  }
+
+  function frameMap(width, height) {
+    const northWest = project(bounds[0], bounds[3]);
+    const southEast = project(bounds[2], bounds[1]);
+    const sites = projects.map(item => project(item.longitude, item.latitude));
+    const top = document.querySelector('.site-header').getBoundingClientRect().bottom + 36;
+    const bottom = Math.max(top + 24, height - 54);
+    const targetY = (top + bottom) / 2;
+    const mobileHeight = Math.max(0, Math.min(1, (window.innerHeight - 600) / 160));
+    const mobileAspect = Math.max(0, Math.min(1, (0.65 - width / window.innerHeight) / 0.15));
+    const preferred = width <= 600 ? Math.PI * (0.1 + 0.13 * Math.min(mobileHeight, mobileAspect)) : 0;
+    let fallback;
+    for (let step = 0; step <= 90; step++) {
+      const bearing = preferred - step * Math.PI / 180;
+      const cosine = Math.cos(bearing), sine = Math.sin(bearing);
+      const rotated = sites.map(([x, y]) => [x * cosine - y * sine, x * sine + y * cosine]);
+      const left = Math.min(...rotated.map(site => site[0]));
+      const right = Math.max(...rotated.map(site => site[0]));
+      const upper = Math.min(...rotated.map(site => site[1]));
+      const lower = Math.max(...rotated.map(site => site[1]));
+      const middleX = (left + right) / 2, middleY = (upper + lower) / 2;
+      const center = [middleX * cosine + middleY * sine, -middleX * sine + middleY * cosine];
+      for (const fraction of [0.5, 0.55, 0.6, 0.65, 0.45, 0.4, 0.35]) {
+        const targetX = width * fraction;
+        const fit = Math.min(
+          Math.min(targetX - 38, width - 38 - targetX) / Math.max(1, (right - left) / 2),
+          (bottom - top) / Math.max(1, lower - upper));
+        let cover = 0;
+        for (const [x, y] of [[0, 0], [width, 0], [width, height], [0, height]]) {
+          const dx = x - targetX, dy = y - targetY;
+          const u = dx * cosine + dy * sine, v = -dx * sine + dy * cosine;
+          cover = Math.max(cover,
+            u >= 0 ? u / (southEast[0] - center[0]) : -u / (center[0] - northWest[0]),
+            v >= 0 ? v / (southEast[1] - center[1]) : -v / (center[1] - northWest[1]));
+        }
+        cover *= 1.015;
+        const camera = scale => ({ screen: (x, y) => [
+          ((x - center[0]) * cosine - (y - center[1]) * sine) * scale + targetX,
+          ((x - center[0]) * sine + (y - center[1]) * cosine) * scale + targetY
+        ] });
+        if (!fallback && fraction === 0.5) fallback = camera(fit * 0.98);
+        if (cover <= fit) return camera(cover);
+      }
+    }
+    return fallback;
+  }
+
   function render() {
     if (!roads.length) return;
     const width = window.innerWidth;
     const height = window.innerHeight;
     const ratio = window.devicePixelRatio || 1;
-    const ratioChanged = mapPixelRatio !== ratio;
+    const key = `${width}:${height}:${ratio}:${availableMapHeight()}`;
+    if (key === lastRenderKey) return;
+    lastRenderKey = key;
     mapPixelRatio = ratio;
-    if (ratioChanged) measureProjectLabels();
-    const northWest = project(-100.70, 25.91);
-    const southEast = project(-99.73, 25.08);
-    const narrow = width <= 600;
-    const firstCity = project(-100.31, 25.68);
-    const lastCity = project(-99.83, 25.19);
-    const dataNorthWest = project(bounds[0], bounds[3]);
-    const dataSouthEast = project(bounds[2], bounds[1]);
-    const center = narrow
-      ? [(firstCity[0] + lastCity[0]) / 2, (firstCity[1] + lastCity[1]) / 2]
-      : [(dataNorthWest[0] + dataSouthEast[0]) / 2, (firstCity[1] + lastCity[1]) / 2];
-    const regionWidth = narrow ? 65000 : southEast[0] - northWest[0];
-    const regionHeight = narrow ? 125000 : southEast[1] - northWest[1];
-    let scale = Math.min(width * 0.91 / regionWidth, height * 0.86 / regionHeight);
-    const mobileHeight = Math.max(0, Math.min(1, (height - 600) / 160));
-    const mobileAspect = Math.max(0, Math.min(1, (0.65 - width / height) / 0.15));
-    const bearing = narrow ? Math.PI * (0.1 + 0.13 * Math.min(mobileHeight, mobileAspect)) : 0;
-    const cosine = Math.cos(bearing);
-    const sine = Math.sin(bearing);
-    let screenCenterY = height / 2;
-    // Fit the inverse-rotated viewport inside the data rectangle, including its corners.
-    const horizontalRoom = Math.min(center[0] - dataNorthWest[0], dataSouthEast[0] - center[0]);
-    const verticalRoom = Math.min(center[1] - dataNorthWest[1], dataSouthEast[1] - center[1]);
-    scale = Math.max(scale,
-      (width * Math.abs(cosine) + height * Math.abs(sine)) / (2 * horizontalRoom),
-      (width * Math.abs(sine) + height * Math.abs(cosine)) / (2 * verticalRoom)) * 1.015;
-    if (narrow) {
-      const sites = projects.map(item => {
-        const [x, y] = project(item.longitude, item.latitude);
-        return [x * cosine - y * sine, x * sine + y * cosine];
-      });
-      const middleX = (Math.min(...sites.map(site => site[0])) + Math.max(...sites.map(site => site[0]))) / 2;
-      const middleY = (Math.min(...sites.map(site => site[1])) + Math.max(...sites.map(site => site[1]))) / 2;
-      center[0] = middleX * cosine + middleY * sine;
-      center[1] = -middleX * sine + middleY * cosine;
-      const safeTop = document.querySelector('.site-header').getBoundingClientRect().bottom + 56;
-      screenCenterY = (safeTop + height - 62) / 2;
-      scale = 0;
-      // Keep all project anchors clear of the header while the rotated road
-      // dataset still covers every screen corner.
-      for (const [x, y] of [[0, 0], [width, 0], [width, height], [0, height]]) {
-        const dx = x - width / 2, dy = y - screenCenterY;
-        const u = dx * cosine + dy * sine, v = -dx * sine + dy * cosine;
-        scale = Math.max(scale,
-          u >= 0 ? u / (dataSouthEast[0] - center[0]) : -u / (center[0] - dataNorthWest[0]),
-          v >= 0 ? v / (dataSouthEast[1] - center[1]) : -v / (center[1] - dataNorthWest[1]));
-      }
-      scale *= 1.015;
-    }
-    const screen = (x, y) => [
-      ((x - center[0]) * cosine - (y - center[1]) * sine) * scale + width / 2,
-      ((x - center[0]) * sine + (y - center[1]) * cosine) * scale + screenCenterY
-    ];
+    const { screen } = frameMap(width, availableMapHeight());
     for (const item of projects) item.screen = screen(...project(item.longitude, item.latitude));
+    let nearest = Infinity;
+    for (let i = 0; i < projects.length; i++) {
+      for (let j = i + 1; j < projects.length; j++) nearest = Math.min(nearest,
+        Math.hypot(projects[i].screen[0] - projects[j].screen[0], projects[i].screen[1] - projects[j].screen[1]));
+    }
+    pointSize = Math.max(16, Math.min(32, nearest * 0.72));
+    root.style.setProperty('--point-size', `${pointSize}px`);
     const white = base.getContext('2d', { alpha: false });
     base.width = Math.round(width * ratio);
     base.height = Math.round(height * ratio);
@@ -337,7 +346,15 @@
   }
 
   function updatePointer(event) {
-    if (event.pointerType === 'touch' && event.type === 'pointerdown' && !event.target.closest('.project-control')) pinnedProject = null;
+    pointerKind = event.pointerType || 'mouse';
+    if (event.pointerType === 'touch' && event.type === 'pointerdown') {
+      const nearest = projects.filter(item => item.position).map(item => ({ item,
+        distance: Math.hypot(item.position[0] - event.clientX, item.position[1] - event.clientY) }))
+        .sort((a, b) => a.distance - b.distance)[0];
+      pinnedProject = nearest && nearest.distance <= 22 ? (pinnedProject === nearest.item.id ? null : nearest.item.id) : null;
+      hoveredProject = null;
+      updateProjectInfo();
+    }
     pointer = [event.clientX, event.clientY];
     setDistortionTarget(1);
   }
@@ -348,6 +365,7 @@
     const eased = progress * progress * (3 - 2 * progress);
     distortionStrength = distortionFrom + (distortionTarget - distortionFrom) * eased;
     if (pointer && distortionStrength > 0.0001) drawLens();
+    scheduleProjects();
     if (progress < 1) {
       pointerFrame = requestAnimationFrame(animateDistortion);
     } else if (distortionTarget === 0) {
@@ -355,7 +373,7 @@
     }
   }
   function setDistortionTarget(target) {
-    if (!target) pinnedProject = null;
+    if (!target) { pinnedProject = hoveredProject = null; updateProjectInfo(); }
     if (distortionTarget !== target) {
       distortionFrom = distortionStrength;
       distortionTarget = target;
@@ -382,217 +400,153 @@
       element.className = 'project-point';
       element.dataset.project = item.id;
       element.hidden = true;
-      const callout = document.createElement('div');
-      callout.className = 'project-callout';
-      callout.id = `label-${item.id}`;
-      callout.setAttribute('aria-hidden', 'true');
+      const dot = document.createElement('div');
+      dot.className = 'project-dot';
       const surface = document.createElement('canvas');
       surface.className = 'project-inverted';
       surface.setAttribute('aria-hidden', 'true');
-      const copy = document.createElement('div');
-      copy.className = 'project-copy';
-      const title = document.createElement('strong');
-      title.textContent = item.title;
-      const coordinates = document.createElement('small');
-      coordinates.className = 'project-coordinates';
-      coordinates.setAttribute('aria-hidden', 'true');
-      coordinates.textContent = item.coordinates;
-      copy.append(title);
-      callout.append(surface, copy);
+      const color = document.createElement('span');
+      color.className = 'project-color';
+      dot.append(surface, color);
+      const preview = document.createElement('img');
+      preview.className = 'project-preview';
+      preview.dataset.project = item.id;
+      preview.src = './assets/project-placeholder.svg';
+      preview.hidden = true;
+      previewContainer.append(preview);
       const control = document.createElement('button');
       control.className = 'project-control';
       control.type = 'button';
-      control.setAttribute('aria-label', `${item.title}, ${item.coordinates}`);
-      control.setAttribute('aria-controls', callout.id);
       control.setAttribute('aria-expanded', 'false');
-      control.addEventListener('pointerdown', event => {
-        if (event.pointerType === 'mouse') return;
-        pinnedProject = pinnedProject === item.id ? null : item.id;
-        scheduleProjects();
+      control.addEventListener('pointerenter', event => {
+        if (event.pointerType !== 'mouse') return;
+        hoveredProject = item.id;
+        updateProjectInfo();
+      });
+      control.addEventListener('pointerleave', event => {
+        if (event.pointerType === 'mouse' && hoveredProject === item.id) {
+          hoveredProject = null;
+          updateProjectInfo();
+        }
       });
       control.addEventListener('click', event => {
-        if (event.detail === 0) {
-          pinnedProject = pinnedProject === item.id ? null : item.id;
-          scheduleProjects();
-        }
+        if (event.detail !== 0) return;
+        pinnedProject = pinnedProject === item.id ? null : item.id;
+        pointer = [...item.screen];
+        pointerKind = 'keyboard';
+        setDistortionTarget(pinnedProject ? 1 : 0);
+        updateProjectInfo();
       });
       control.addEventListener('focus', () => {
         if (!control.matches(':focus-visible') || !item.screen) return;
+        hoveredProject = item.id;
+        pointerKind = 'keyboard';
         pointer = [...item.screen];
         setDistortionTarget(1);
-        scheduleProjects();
+        updateProjectInfo();
       });
-      control.addEventListener('blur', () => scheduleProjects());
-      element.append(callout, coordinates, control);
+      control.addEventListener('blur', () => {
+        if (hoveredProject === item.id) hoveredProject = null;
+        if (!pinnedProject) hideMagnification();
+        updateProjectInfo();
+      });
+      element.append(dot, control);
       projectContainer.append(element);
-      Object.assign(item, { element, callout, surface, copy, titleElement: title, coordinateElement: coordinates, control, progress: 0 });
+      Object.assign(item, { element, surface, color, control, preview });
     }
-    measureProjectLabels();
   }
 
-  function measureProjectLabels() {
-    const context = document.createElement('canvas').getContext('2d');
-    for (const item of projects) {
-      const titleStyle = getComputedStyle(item.titleElement);
-      context.font = `400 11px ${titleStyle.fontFamily}`;
-      const metrics = context.measureText(item.title);
-      const ratio = window.devicePixelRatio || 1;
-      const sample = document.createElement('canvas');
-      sample.width = Math.ceil((metrics.width + 16) * ratio);
-      sample.height = Math.ceil(40 * ratio);
-      const ink = sample.getContext('2d', { willReadFrequently: true });
-      ink.scale(ratio, ratio);
-      ink.font = context.font;
-      ink.fillText(item.title, 8, 24);
-      const pixels = ink.getImageData(0, 0, sample.width, sample.height).data;
-      let inkTop = sample.height, inkBottom = 0, inkLeft = sample.width, inkRight = 0;
-      for (let row = 0; row < sample.height; row++) {
-        for (let column = 0; column < sample.width; column++) {
-          if (pixels[(row * sample.width + column) * 4 + 3] < 104) continue;
-          inkTop = Math.min(inkTop, row);
-          inkBottom = Math.max(inkBottom, row + 1);
-          inkLeft = Math.min(inkLeft, column);
-          inkRight = Math.max(inkRight, column + 1);
-        }
-      }
-      // Center the visible letters, including ascenders and descenders, rather
-      // than the font's asymmetric line box and side bearings.
-      item.titleWidth = (inkRight - inkLeft) / ratio;
-      item.titleLeftOffset = 8 - inkLeft / ratio;
-      item.titleRightOffset = metrics.width - (inkRight / ratio - 8);
-      const line = document.createElement('span');
-      line.style.cssText = 'position:fixed;left:-10000px;top:0;visibility:hidden;display:block;width:max-content;margin:0;padding:0;border:0;';
-      line.style.font = context.font;
-      line.style.lineHeight = '13px';
-      line.append(document.createTextNode(item.title));
-      const baseline = document.createElement('span');
-      baseline.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline;';
-      line.append(baseline);
-      document.body.append(line);
-      const baselineOffset = baseline.getBoundingClientRect().top - line.getBoundingClientRect().top;
-      line.remove();
-      item.titleOffsetY = 6.5 - baselineOffset + 24 - (inkTop + inkBottom) / (2 * ratio) - 1 / ratio;
-      const coordinateStyle = getComputedStyle(item.coordinateElement);
-      context.font = `${coordinateStyle.fontSize} ${coordinateStyle.fontFamily}`;
-      item.coordinateWidth = Math.ceil(context.measureText(item.coordinates).width);
+  function updateProjectInfo() {
+    const item = projects.find(project => project.id === (pinnedProject || hoveredProject));
+    info.hidden = !item;
+    if (!item) {
+      delete info.dataset.project;
+      return;
     }
-    scheduleProjects();
+    if (info.dataset.project === item.id && info.dataset.language === language) return;
+    info.dataset.project = item.id;
+    info.dataset.language = language;
+    infoTitle.textContent = item.title;
+    infoCategory.textContent = item.category[language];
   }
 
   function scheduleProjects() {
     if (!projectFrame) projectFrame = requestAnimationFrame(drawProjects);
   }
 
-  function paintInvertedMap(canvas, left, top, width) {
+  function paintInvertedMap(canvas, left, top) {
     const ratio = mapPixelRatio;
-    const height = 32;
-    const pixelWidth = Math.ceil(width * ratio), pixelHeight = Math.ceil(height * ratio);
-    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
-      canvas.width = pixelWidth;
-      canvas.height = pixelHeight;
-    }
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
+    const size = Math.round(pointSize * ratio);
+    if (canvas.width !== size || canvas.height !== size) canvas.width = canvas.height = size;
+    canvas.style.width = canvas.style.height = `${pointSize}px`;
     const context = canvas.getContext('2d', { alpha: false });
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.fillStyle = '#141414';
-    context.fillRect(0, 0, width, height);
-    context.drawImage(base, left * ratio, top * ratio, width * ratio, height * ratio,
-      0, 0, width, height);
+    context.fillRect(0, 0, pointSize, pointSize);
+    context.drawImage(base, left * ratio, top * ratio, pointSize * ratio, pointSize * ratio, 0, 0, pointSize, pointSize);
     if (lensPatch && map.classList.contains('is-magnifying')) {
-      context.drawImage(lens, lensPatch.left - left, lensPatch.top - top,
-        lensPatch.span, lensPatch.span);
+      context.drawImage(lens, lensPatch.left - left, lensPatch.top - top, lensPatch.span, lensPatch.span);
     }
   }
 
-  function drawProjects(time) {
+  function placePreview(item) {
+    const width = window.innerWidth;
+    const height = availableMapHeight();
+    const upper = document.querySelector('.site-header').getBoundingClientRect().bottom + 16;
+    let imageWidth = width <= 600 ? Math.min(248, width * 0.64) : 248 + Math.random() * 72;
+    for (let scale = 0; scale < 9; scale++, imageWidth *= 0.84) {
+      const imageHeight = imageWidth * 0.75;
+      const maxX = width - imageWidth - 12, maxY = height - imageHeight - 28;
+      if (maxX < 12 || maxY < upper) continue;
+      for (let attempt = 0; attempt < 80; attempt++) {
+        const left = 12 + Math.random() * (maxX - 12);
+        const top = upper + Math.random() * (maxY - upper);
+        const box = { left, top, right: left + imageWidth, bottom: top + imageHeight };
+        const coversPoint = projects.some(project => project.screen &&
+          project.screen[0] + 36 > box.left && project.screen[0] - 36 < box.right &&
+          project.screen[1] + 36 > box.top && project.screen[1] - 36 < box.bottom);
+        if (coversPoint) continue;
+        const overlapsImage = projects.some(project => project !== item && !project.preview.hidden && project.previewBox &&
+          project.previewBox.right + 10 > box.left && project.previewBox.left - 10 < box.right &&
+          project.previewBox.bottom + 10 > box.top && project.previewBox.top - 10 < box.bottom);
+        if (attempt < 60 && overlapsImage) continue;
+        if (attempt < 70 && item.previewBox && Math.hypot(left - item.previewBox.left, top - item.previewBox.top) < 24) continue;
+        item.previewBox = box;
+        Object.assign(item.preview.style, { left: `${left}px`, top: `${top}px`, width: `${imageWidth}px`, height: `${imageHeight}px` });
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function drawProjects() {
     projectFrame = 0;
-    const elapsed = Math.min(40, projectPreviousTime ? time - projectPreviousTime : 16);
-    projectPreviousTime = time;
     const radius = parseFloat(getComputedStyle(root).getPropertyValue('--lens-radius'));
-    const touch = window.matchMedia('(hover: none), (pointer: coarse)').matches;
-    let moving = false;
     for (const item of projects) {
       if (!item.screen || !item.element) continue;
-      item.position = warpMapPoint(...item.screen, radius).map(value => Math.round(value * mapPixelRatio) / mapPixelRatio);
-      const near = pointer && distortionTarget > 0 && Math.hypot(item.screen[0] - pointer[0], item.screen[1] - pointer[1]) <= radius;
-      const overLabel = !touch && distortionTarget > 0 && item.open && pointer && item.box &&
-        pointer[0] >= item.box.left - 4 && pointer[0] <= item.box.right + 4 &&
-        pointer[1] >= item.box.top - 4 && pointer[1] <= item.box.bottom + 4;
-      const wasOpen = item.open;
-      item.open = pinnedProject === item.id || (!touch && (near || overLabel || item.control.matches(':focus-visible')));
-      if (item.open && !wasOpen) item.leftward = null;
-      const target = item.open ? 1 : 0;
-      item.progress = reducedMotion.matches ? target : item.progress + (target - item.progress) * (1 - Math.exp(-elapsed / 95));
-      if (Math.abs(target - item.progress) < 0.001) item.progress = target;
-      else moving = true;
-      if (!item.progress) item.leftward = null;
-      item.control.setAttribute('aria-expanded', String(item.open));
-    }
-    const ordered = projects.filter(item => item.position).sort((a, b) => a.position[0] - b.position[0]);
-    for (const item of ordered) {
-      const [x, y] = item.position;
-      const naturalWidth = Math.max(224, item.titleWidth + 32, item.coordinateWidth + 32);
-      const neighbor = ordered.find(other => other !== item && Math.hypot(other.position[0] - x, other.position[1] - y) < radius * 2);
-      const leftRoom = x + 4, rightRoom = window.innerWidth - x + 4;
-      if (item.leftward == null) {
-        let preferred = neighbor ? x < neighbor.position[0] : false;
-        if ((preferred ? leftRoom : rightRoom) < naturalWidth) preferred = leftRoom > rightRoom;
-        item.leftward = preferred;
-      }
-      const leftward = item.leftward;
-      const width = Math.max(32, Math.min(naturalWidth, leftward ? leftRoom : rightRoom));
-      item.expandedWidth = width;
-      const progress = item.progress;
-      const currentWidth = 32 + (width - 32) * progress;
-      // One surface forms both the circle and the bar. Its rounded cap stays
-      // anchored to the geographic point throughout opening and closing.
-      const currentLeft = leftward ? x + 16 - currentWidth : x - 16;
-      const currentTop = y - 16;
+      const [x, y] = warpMapPoint(...item.screen, radius).map(value => Math.round(value * mapPixelRatio) / mapPixelRatio);
+      item.position = [x, y];
       item.element.hidden = false;
       item.element.style.transform = `translate(${x}px, ${y}px)`;
-      item.element.classList.toggle('is-left', leftward);
-      item.callout.style.left = `${currentLeft - x}px`;
-      item.callout.style.top = '-16px';
-      item.callout.style.width = `${currentWidth}px`;
-      item.callout.style.borderRadius = leftward
-        ? `${16 * (1 - progress)}px 16px 16px ${16 * (1 - progress)}px`
-        : `16px ${16 * (1 - progress)}px ${16 * (1 - progress)}px 16px`;
-      item.copy.style.opacity = String(smoothStep((progress - 0.3) / 0.7));
-      const titleScale = Math.min(1, Math.max(1, width - 32) / item.titleWidth);
-      item.titleElement.style.fontSize = `${11 * titleScale}px`;
-      item.titleElement.style.setProperty('--title-offset-x', `${(leftward ? item.titleLeftOffset : item.titleRightOffset) * titleScale}px`);
-      item.titleElement.style.setProperty('--title-offset-y', `${item.titleOffsetY * titleScale}px`);
-      paintInvertedMap(item.surface, currentLeft, currentTop, currentWidth);
-      item.box = { left: currentLeft, right: currentLeft + currentWidth, top: currentTop, bottom: currentTop + 32 };
+      paintInvertedMap(item.surface, x - pointSize / 2, y - pointSize / 2);
+      const distance = pointer ? Math.hypot(item.screen[0] - pointer[0], item.screen[1] - pointer[1]) : Infinity;
+      const intensity = smoothStep(1 - distance / radius) * distortionStrength;
+      item.color.style.opacity = String(intensity);
+      const near = distance < radius && distortionTarget > 0;
+      const active = pointerKind === 'touch' || pointerKind === 'pen'
+        ? pinnedProject === item.id : near || pinnedProject === item.id;
+      if (active && !item.previewActive) item.preview.hidden = !placePreview(item);
+      else if (!active) item.preview.hidden = true;
+      item.previewActive = active;
+      item.control.setAttribute('aria-expanded', String(active));
     }
-    const placedCoordinates = [];
-    for (const item of ordered) {
-      const [x, y] = item.position;
-      const width = item.coordinateWidth;
-      const desiredLeft = item.leftward ? item.box.left + 16 : item.box.right - 16 - width;
-      let left = Math.max(12, Math.min(window.innerWidth - width - 12, desiredLeft));
-      let top = item.box.bottom + 6;
-      const minLeft = Math.max(12, item.box.left);
-      const maxLeft = Math.min(window.innerWidth - width - 12, item.box.right - width);
-      const obstacles = ordered.filter(other => other !== item).map(other => other.box).concat(placedCoordinates);
-      for (let attempt = 0; attempt < 8; attempt++) {
-        const collision = obstacles.find(box => left < box.right + 4 && left + width > box.left - 4 && top < box.bottom + 4 && top + 13 > box.top - 4);
-        if (!collision) break;
-        if (collision.right + 6 <= maxLeft) left = Math.max(minLeft, collision.right + 6);
-        else if (collision.left - 6 - width >= minLeft) left = Math.min(maxLeft, collision.left - 6 - width);
-        else top = collision.bottom + 6;
-      }
-      item.coordinateElement.style.left = `${left - x}px`;
-      item.coordinateElement.style.top = `${top - y}px`;
-      const revealRange = Math.max(1, Math.min(16, item.expandedWidth - width - 16));
-      const covered = smoothStep((item.box.right - item.box.left - width - 16) / revealRange);
-      item.coordinateElement.style.opacity = String(covered * smoothStep((item.progress - 0.8) / 0.2));
-      if (item.progress) placedCoordinates.push({ left, right: left + width, top, bottom: top + 13 });
+    if (pointerKind === 'mouse') {
+      const direct = pointer && distortionTarget > 0 && projects.find(item => item.position && Math.hypot(item.position[0] - pointer[0], item.position[1] - pointer[1]) <= pointSize / 2);
+      hoveredProject = direct ? direct.id : null;
     }
-    if (moving) projectFrame = requestAnimationFrame(drawProjects);
-    else projectPreviousTime = 0;
+    updateProjectInfo();
   }
+
   map.addEventListener('pointerenter', updatePointer, { passive: true });
   map.addEventListener('pointermove', updatePointer, { passive: true });
   map.addEventListener('pointerdown', updatePointer, { passive: true });
@@ -606,7 +560,7 @@
   window.addEventListener('blur', hideMagnification);
   document.querySelector('.site-header').addEventListener('pointerenter', hideMagnification);
   toggle.addEventListener('pointerenter', hideMagnification);
-  panel.addEventListener('pointerenter', hideMagnification);
+  drawer.addEventListener('pointerenter', hideMagnification);
   languageSwitch.addEventListener('pointerenter', hideMagnification);
 
   function setLanguage(next, remember = true) {
@@ -616,7 +570,7 @@
     root.lang = language;
     map.setAttribute('aria-label', text.map);
     document.getElementById('project-points').setAttribute('aria-label', text.projects);
-    panel.setAttribute('aria-label', text.about);
+    drawer.setAttribute('aria-label', text.panel);
     toggle.setAttribute('aria-label', text[toggle.getAttribute('aria-expanded') === 'true' ? 'close' : 'open']);
     languageSwitch.setAttribute('aria-label', text.language);
     for (const button of languageButtons) {
@@ -624,9 +578,12 @@
       button.setAttribute('aria-pressed', String(selected));
       button.setAttribute('aria-label', text[button.dataset.language === 'en' ? 'english' : 'spanish']);
     }
-    biographyParagraphs.forEach((paragraph, index) => { paragraph.textContent = text.biography[index]; });
+    for (const item of projects) {
+      item.control.setAttribute('aria-label', `${item.title}, ${item.category[language]}`);
+      item.preview.alt = `${text.preview}: ${item.title}`;
+    }
+    updateProjectInfo();
     updateLanguageUnderline();
-    refreshBiography();
     document.getElementById('map-attribution').textContent = text.attribution;
     status.textContent = text[mapLoadState === 'error' ? 'error' : 'loading'];
     if (remember) {
@@ -641,293 +598,74 @@
     languageSwitch.style.setProperty('--language-width', `${selected.offsetWidth}px`);
   }
 
-  function fitBiography() {
-    panel.style.removeProperty('font-size');
-    const headerBottom = document.querySelector('.site-header').getBoundingClientRect().bottom;
-    const available = window.innerHeight - parseFloat(getComputedStyle(panel).bottom) - headerBottom - 20;
-    for (let attempt = 0; attempt < 6 && panel.offsetHeight > available; attempt++) {
-      const size = parseFloat(getComputedStyle(panel).fontSize);
-      panel.style.fontSize = `${size * Math.min(0.97, Math.sqrt(available / panel.offsetHeight))}px`;
-    }
-  }
-
-  function removeBiographyMesh() {
-    biographyMesh?.paint.dispose?.();
-    biographyMesh?.layer.remove();
-    biographyMesh = null;
-    panel.style.removeProperty('opacity');
-    panel.style.removeProperty('pointer-events');
-  }
-
-  function createBiographyMesh() {
-    removeBiographyMesh();
-    const rect = panel.getBoundingClientRect();
-    const control = toggle.getBoundingClientRect();
-    const layer = document.createElement('div');
-    layer.className = 'biography-genie';
-    layer.setAttribute('aria-hidden', 'true');
-    layer.inert = true;
-    const image = biographyImage(rect);
-    const canvas = document.createElement('canvas');
-    const ratio = window.devicePixelRatio || 1;
-    canvas.width = Math.round(window.innerWidth * ratio);
-    canvas.height = Math.round(window.innerHeight * ratio);
-    layer.append(canvas);
-    const paint = biographyPainter(canvas, image, rect, ratio);
-    document.body.append(layer);
-    biographyMesh = { layer, paint, rect,
-      x: control.left + control.width / 2, y: control.top + control.height / 2 };
-    panel.style.opacity = '0';
-    panel.style.pointerEvents = 'none';
-  }
-
-  function biographyImage(rect) {
-    const image = document.createElement('canvas');
-    // Render the already loaded Adobe font above screen resolution. The texture
-    // only contracts during the effect; the final selectable text stays in HTML.
-    const ratio = Math.max(2, window.devicePixelRatio || 1);
-    image.width = 2 ** Math.ceil(Math.log2(rect.width * ratio));
-    image.height = 2 ** Math.ceil(Math.log2(rect.height * ratio));
-    const context = image.getContext('2d');
-    context.scale(image.width / rect.width, image.height / rect.height);
-    context.textAlign = 'right';
-    context.textBaseline = 'alphabetic';
-    for (const paragraph of biographyParagraphs) {
-      const style = getComputedStyle(paragraph);
-      context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      context.fillStyle = style.color;
-      const metrics = context.measureText('Hg');
-      const ascent = metrics.fontBoundingBoxAscent || metrics.actualBoundingBoxAscent || parseFloat(style.fontSize);
-      const node = paragraph.firstChild;
-      const text = node.textContent;
-      const range = document.createRange();
-      const lines = [];
-      // Read actual browser line breaks, so the animated text matches the HTML.
-      for (const word of text.matchAll(/\S+/g)) {
-        range.setStart(node, word.index);
-        range.setEnd(node, word.index + word[0].length);
-        const wordRect = range.getBoundingClientRect();
-        const last = lines[lines.length - 1];
-        if (last && Math.abs(last.top - wordRect.top) < 0.5) {
-          last.end = word.index + word[0].length;
-          last.right = wordRect.right;
-        } else {
-          lines.push({ start: word.index, end: word.index + word[0].length,
-            top: wordRect.top, right: wordRect.right });
-        }
-      }
-      for (const line of lines) {
-        context.fillText(text.slice(line.start, line.end), line.right - rect.left,
-          line.top - rect.top + ascent);
-      }
-    }
-    return image;
-  }
-
-  function biographyPainter(canvas, image, rect, ratio) {
-    const gl = canvas.getContext('webgl', { alpha: true, antialias: true, depth: false });
-    if (!gl) {
-      const context = canvas.getContext('2d');
-      return row => {
-        context.setTransform(ratio, 0, 0, ratio, 0, 0);
-        context.clearRect(0, 0, window.innerWidth, window.innerHeight);
-        const count = Math.ceil(rect.height);
-        for (let index = 0; index < count; index++) {
-          const sourceTop = rect.height * index / count;
-          const height = rect.height / count;
-          const top = row(sourceTop), bottom = row(sourceTop + height);
-          context.setTransform(top.width * ratio, 0,
-            (bottom.left - top.left) / height * ratio, (bottom.y - top.y) / height * ratio,
-            top.left * ratio, top.y * ratio);
-          context.drawImage(image, 0, sourceTop / rect.height * image.height,
-            image.width, image.height / count, 0, 0, rect.width, height);
-        }
-      };
-    }
-    const shader = (type, source) => {
-      const value = gl.createShader(type);
-      gl.shaderSource(value, source);
-      gl.compileShader(value);
-      return value;
-    };
-    const program = gl.createProgram();
-    gl.attachShader(program, shader(gl.VERTEX_SHADER, `
-      attribute vec2 position;
-      attribute vec2 uv;
-      uniform vec2 resolution;
-      varying vec2 texturePosition;
-      void main() {
-        vec2 clip = position / resolution * 2.0 - 1.0;
-        gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
-        texturePosition = uv;
-      }`));
-    gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `
-      precision mediump float;
-      uniform sampler2D text;
-      varying vec2 texturePosition;
-      void main() { gl_FragColor = texture2D(text, texturePosition); }`));
-    gl.linkProgram(program);
-    gl.useProgram(program);
-    gl.uniform2f(gl.getUniformLocation(program, 'resolution'), window.innerWidth, window.innerHeight);
-    const columns = 16, rows = 256;
-    const vertices = new Float32Array((columns + 1) * (rows + 1) * 2);
-    const uv = new Float32Array(vertices.length);
-    const indices = [];
-    for (let y = 0; y <= rows; y++) {
-      for (let x = 0; x <= columns; x++) {
-        const index = y * (columns + 1) + x;
-        uv[index * 2] = x / columns;
-        uv[index * 2 + 1] = y / rows;
-        if (x < columns && y < rows) {
-          indices.push(index, index + 1, index + columns + 1,
-            index + 1, index + columns + 2, index + columns + 1);
-        }
-      }
-    }
-    const attribute = (name, data, usage) => {
-      const buffer = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, data, usage);
-      const location = gl.getAttribLocation(program, name);
-      gl.enableVertexAttribArray(location);
-      gl.vertexAttribPointer(location, 2, gl.FLOAT, false, 0, 0);
-      return buffer;
-    };
-    attribute('uv', uv, gl.STATIC_DRAW);
-    const positions = attribute('position', vertices, gl.DYNAMIC_DRAW);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    const anisotropy = gl.getExtension('EXT_texture_filter_anisotropic');
-    if (anisotropy) gl.texParameterf(gl.TEXTURE_2D, anisotropy.TEXTURE_MAX_ANISOTROPY_EXT,
-      Math.min(8, gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    const paint = row => {
-      for (let y = 0; y <= rows; y++) {
-        const value = row(rect.height * y / rows);
-        for (let x = 0; x <= columns; x++) {
-          const index = (y * (columns + 1) + x) * 2;
-          vertices[index] = value.left + rect.width * value.width * x / columns;
-          vertices[index + 1] = value.y;
-        }
-      }
-      gl.bindBuffer(gl.ARRAY_BUFFER, positions);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
-    };
-    paint.dispose = () => gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return paint;
-  }
-
-  const smoothStep = value => {
+  function smoothStep(value) {
     const t = Math.max(0, Math.min(1, value));
     return t * t * (3 - 2 * t);
-  };
-
-  function drawBiography() {
-    if (!biographyMesh) return;
-    const { layer, paint, rect, x, y } = biographyMesh;
-    const closed = 1 - biographyProgress;
-    // The lower edge reaches the icon first. The sheet then travels through a
-    // fixed, cosine-sided funnel, rather than shrinking the whole block at once.
-    const pinch = smoothStep(closed / 0.38);
-    const suction = smoothStep((closed - 0.3) / 0.7);
-    const upperEdge = rect.top + (y - rect.top) * suction;
-    const lowerEdge = rect.bottom + (y - rect.bottom) * pinch;
-    const row = offset => {
-      const t = offset / rect.height;
-      const rowY = upperEdge + (lowerEdge - upperEdge) * t;
-      const position = Math.max(0, Math.min(1, (rowY - rect.top) / (y - rect.top)));
-      const curve = pinch * (1 - Math.cos(position * Math.PI)) / 2;
-      const left = rect.left + (x - 1 - rect.left) * curve;
-      const right = rect.right + (x + 1 - rect.right) * curve;
-      return {
-        left, y: rowY, width: (right - left) / rect.width
-      };
-    };
-    layer.style.opacity = biographyProgress === 0 ? '0' : '1';
-    paint(row);
   }
 
-  function animateBiography(now) {
-    biographyFrame = 0;
-    const elapsed = Math.min(40, biographyPreviousTime ? now - biographyPreviousTime : 0);
-    biographyPreviousTime = now;
-    const direction = biographyTarget > biographyProgress ? 1 : -1;
-    biographyProgress = Math.max(0, Math.min(1, biographyProgress + direction * elapsed / 680));
-    drawBiography();
-    if (biographyProgress === biographyTarget) {
-      removeBiographyMesh();
-      panel.hidden = biographyTarget === 0;
-      biographyPreviousTime = 0;
-    } else {
-      biographyFrame = requestAnimationFrame(animateBiography);
+  function updateDrawerSizes() {
+    const safeBottom = parseFloat(getComputedStyle(drawer).paddingBottom) || 0;
+    drawerClosedHeight = 52 + safeBottom;
+    drawerOpenHeight = Math.max(drawerClosedHeight, window.innerHeight * 0.25);
+    root.style.setProperty('--drawer-closed-height', `${drawerClosedHeight}px`);
+    root.style.setProperty('--drawer-open-height', `${drawerOpenHeight}px`);
+  }
+
+  function resetProjects() {
+    hoveredProject = pinnedProject = null;
+    clearMagnification();
+    for (const item of projects) {
+      item.preview.hidden = true;
+      item.previewActive = false;
     }
+    updateProjectInfo();
   }
 
-  function refreshBiography() {
-    if (panel.hidden) return;
-    fitBiography();
-    if (biographyMesh) {
-      createBiographyMesh();
-      drawBiography();
-    }
+  function finishDrawerClose() {
+    if (drawerOpen || !drawerClosing) return;
+    clearTimeout(drawerCloseTimer);
+    drawerClosing = false;
+    resetProjects();
+    render();
   }
 
-  function setAbout(open) {
-    if ((toggle.getAttribute('aria-expanded') === 'true') === open) return;
+  function setDrawer(open) {
+    if (drawerOpen === open) return;
+    const version = ++drawerVersion;
+    clearTimeout(drawerCloseTimer);
+    drawerOpen = open;
+    drawerClosing = !open;
     toggle.setAttribute('aria-expanded', String(open));
     toggle.setAttribute('aria-label', messages[language][open ? 'close' : 'open']);
-    biographyTarget = open ? 1 : 0;
-    panel.hidden = false;
-    hideMagnification();
-    if (reducedMotion.matches) {
-      cancelAnimationFrame(biographyFrame);
-      biographyFrame = 0;
-      biographyProgress = biographyTarget;
-      biographyPreviousTime = 0;
-      removeBiographyMesh();
-      panel.hidden = !open;
-      if (open) fitBiography();
+    resetProjects();
+    if (open) {
+      render();
+      // Reframe the markers before the rising panel can cover them.
+      requestAnimationFrame(() => {
+        if (version === drawerVersion && drawerOpen) drawer.classList.add('is-open');
+      });
     } else {
-      if (!biographyMesh) {
-        fitBiography();
-        createBiographyMesh();
-      }
-      drawBiography();
-      if (!biographyFrame) biographyFrame = requestAnimationFrame(animateBiography);
+      drawer.classList.remove('is-open');
+      if (reducedMotion.matches) finishDrawerClose();
+      else drawerCloseTimer = setTimeout(finishDrawerClose, 650);
     }
-    toggle.focus({ preventScroll: true });
   }
-  toggle.addEventListener('click', () => setAbout(toggle.getAttribute('aria-expanded') !== 'true'));
+  toggle.addEventListener('click', () => setDrawer(!drawerOpen));
+  drawer.addEventListener('transitionend', event => {
+    if (event.target === drawer && event.propertyName === 'transform') finishDrawerClose();
+  });
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') {
-      if (document.activeElement?.classList.contains('project-control')) document.activeElement.blur();
-      hideMagnification();
-    }
-    if (panel.hidden) return;
-    if (event.key === 'Escape') setAbout(false);
+    if (event.key !== 'Escape') return;
+    if (document.activeElement?.classList.contains('project-control')) document.activeElement.blur();
+    resetProjects();
+    if (drawerOpen) { setDrawer(false); toggle.focus({ preventScroll: true }); }
   });
-  document.addEventListener('pointerdown', event => {
-    if (!panel.hidden && !panel.contains(event.target) && !toggle.contains(event.target) && !languageSwitch.contains(event.target)) setAbout(false);
-  });
-
   window.addEventListener('resize', () => {
-    clearMagnification();
+    resetProjects();
+    updateDrawerSizes();
     cancelAnimationFrame(resizeFrame);
     resizeFrame = requestAnimationFrame(render);
     updateLanguageUnderline();
-    refreshBiography();
   });
 
   async function loadMap() {
@@ -967,14 +705,13 @@
       console.error('Map could not load:', error);
     }
   }
+  updateDrawerSizes();
   initializeProjects();
   let savedLanguage = 'en';
   try { savedLanguage = localStorage.getItem('urquijoelg-language') || 'en'; } catch (_) {}
   setLanguage(messages[savedLanguage] ? savedLanguage : 'en', false);
   document.fonts.ready.then(() => {
     updateLanguageUnderline();
-    measureProjectLabels();
-    refreshBiography();
   });
   loadMap();
 })();
