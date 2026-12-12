@@ -6,7 +6,7 @@
   let patch, patchContext, patchPixels;
   let ready = false;
   const radiusEarth = 6378137;
-  const version = 'terrain-pigments-25';
+  const version = 'selected-map-grain-26';
   const originWorld = origin => [origin[0] * Math.PI / 180 * radiusEarth,
     Math.asinh(Math.tan(origin[1] * Math.PI / 180)) * radiusEarth];
 

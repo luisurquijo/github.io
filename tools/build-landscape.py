@@ -30,31 +30,30 @@ sm=gaussian_filter(h,.65); dy,dx=np.gradient(sm)
 meters=world/n/256*math.cos(math.radians(25.5)); slope=np.hypot(dx,dy)/meters
 shade=(-dx*.68-dy*.55+meters*.55)/np.sqrt(dx*dx+dy*dy+meters*meters*.55**2)
 shade=np.clip(shade,-.5,1)
-rng=np.random.default_rng(1234);grain=rng.random(h.shape)
+yy,xx=np.indices(h.shape); rng=np.random.default_rng(1234);grain=rng.random(h.shape)
+macro=gaussian_filter(rng.normal(size=h.shape).astype(np.float32),45);macro/=max(macro.std(),.00001)
 relief=np.clip(slope*2.6,0,1); ridge=np.clip((sm-gaussian_filter(sm,8))/65,-1,1)
 contour=(.5+.5*np.cos(sm*2*np.pi/85))**16
-# Pigment boundaries follow local elevation, slope and hillside orientation.
-# Equalizing the terrain-derived phase balances hues without screen-space patches.
-aspect=np.arctan2(dy,dx)/(2*np.pi)*np.clip(slope*4,0,1)
-phase=np.mod(sm/780+aspect*.20+ridge*.035,1)
-quantiles=np.percentile(phase,np.linspace(0,100,257))
-phase=np.interp(phase,quantiles,np.linspace(0,1,257))
-stops=np.array([0,.16,.30,.45,.60,.80,.90,1],np.float32)
-palette=np.array([[26,220,225],[26,220,225],[161,73,240],[246,65,181],
-                  [246,65,181],[26,220,225],[53,96,244],[26,220,225]],np.float32)
-color=np.stack([np.interp(phase,stops,palette[:,channel]) for channel in range(3)],axis=-1)
+# Broad pigment fields follow height/aspect; the surface remains recognizably geographic.
+phase=sm/720 + np.arctan2(dy,dx)/9 + macro*.13
+palette=np.array([[53,96,244],[33,216,232],[153,84,240],[240,77,187],[64,151,245],[53,96,244]],np.float32)
+t=np.mod(phase,1)*(len(palette)-1);i=np.floor(t).astype(int);f=(t-i)[...,None]
+color=palette[i]*(1-f)+palette[i+1]*f
 # Flat valleys hold a quiet graphite ground; illuminated ridges gather the pigment.
 coverage=np.clip(.56+relief*.38+np.maximum(ridge,0)*.06,0,1)
 light=np.clip(.72+.34*shade+.11*ridge,.13,1.1)
 ink=(grain<(.16+relief*.42)).astype(np.float32)
-factor=light*(.82+.18*ink)+contour*.12
-base=np.stack([20+grain*12,24+grain*12,28+grain*12],axis=-1)
+factor=light*(.70+.38*ink)+contour*.12
+base=np.stack([18+grain*12,23+grain*12,40+grain*12],axis=-1)
 color=base*(1-coverage[...,None])+color*factor[...,None]*coverage[...,None]
 color+=(contour*relief*12)[...,None]
 color=np.clip(color,20,215).astype('uint8')
 surface=Image.fromarray(color)
 surface=surface.resize((2304,round(surface.height*2304/surface.width)),Image.Resampling.LANCZOS)
-surface.save(out/'monterrey-landscape.webp',quality=78,method=6)
+# Apply fine monochrome grain after resampling so it remains visible on screen.
+speckle=np.random.default_rng(2718).uniform(.78,1.22,(surface.height,surface.width,1))
+surface=Image.fromarray(np.clip(np.asarray(surface,dtype=np.float32)*speckle,0,255).astype('uint8'))
+surface.save(out/'monterrey-landscape.webp',quality=84,method=6)
 # World rectangle is independent of display camera and device aspect ratio.
 meta={'image':'monterrey-landscape.webp','west':x0/n*world-world/2,'north':world/2-y0/n*world,'width':(x1-x0+1)/n*world,'height':(y1-y0+1)/n*world,'source':'Mapzen / AWS Terrain Tiles; Mexico terrain: INEGI, Continental relief, 2016','zoom':z}
 (out/'monterrey-landscape.json').write_text(json.dumps(meta,separators=(',',':'))+'\n')
