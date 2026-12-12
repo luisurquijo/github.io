@@ -11,11 +11,11 @@
     Math.asinh(Math.tan(origin[1] * Math.PI / 180)) * radiusEarth];
 
   async function load() {
-    const response = await fetch(`./assets/monterrey-landscape.json?v=${version}`);
+    const response = await fetch(`/assets/monterrey-landscape.json?v=${version}`);
     if (!response.ok) throw new Error('Landscape metadata unavailable');
     metadata = await response.json();
     image = new Image();
-    image.src = `./assets/${metadata.image}?v=${version}`;
+    image.src = `/assets/${metadata.image}?v=${version}`;
     await image.decode();
     const source = document.createElement('canvas');
     source.width = image.naturalWidth; source.height = image.naturalHeight;

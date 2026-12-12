@@ -29,7 +29,7 @@ window.portfolioContent = {
       "year": 2026,
       "images": [
         {
-          "src": "./assets/parte-aguas.webp",
+          "src": "/assets/parte-aguas.webp",
           "width": 2048,
           "height": 1441,
           "caption": {
@@ -38,7 +38,7 @@ window.portfolioContent = {
           }
         },
         {
-          "src": "./assets/projects/parte-aguas-walkway.webp",
+          "src": "/assets/projects/parte-aguas-walkway.webp",
           "width": 1320,
           "height": 851,
           "caption": {
@@ -47,7 +47,7 @@ window.portfolioContent = {
           }
         },
         {
-          "src": "./assets/projects/parte-aguas-exterior-pavilion.webp",
+          "src": "/assets/projects/parte-aguas-exterior-pavilion.webp",
           "width": 592,
           "height": 386,
           "caption": {
@@ -56,7 +56,7 @@ window.portfolioContent = {
           }
         },
         {
-          "src": "./assets/projects/parte-aguas-terrace.webp",
+          "src": "/assets/projects/parte-aguas-terrace.webp",
           "width": 532,
           "height": 331,
           "caption": {
@@ -65,7 +65,7 @@ window.portfolioContent = {
           }
         },
         {
-          "src": "./assets/projects/parte-aguas-interior-light.webp",
+          "src": "/assets/projects/parte-aguas-interior-light.webp",
           "width": 592,
           "height": 386,
           "caption": {
@@ -74,7 +74,7 @@ window.portfolioContent = {
           }
         },
         {
-          "src": "./assets/projects/parte-aguas-structure-23.webp",
+          "src": "/assets/projects/parte-aguas-structure-23.webp",
           "width": 2478,
           "height": 3001,
           "caption": {
@@ -85,7 +85,7 @@ window.portfolioContent = {
           "artScale": 0.86
         },
         {
-          "src": "./assets/projects/parte-aguas-layout-24-25-contrast.webp",
+          "src": "/assets/projects/parte-aguas-layout-24-25-contrast.webp",
           "width": 3001,
           "height": 1675,
           "caption": {
@@ -97,7 +97,7 @@ window.portfolioContent = {
           "background": "#141414"
         },
         {
-          "src": "./assets/projects/parte-aguas-oblique-plan.webp",
+          "src": "/assets/projects/parte-aguas-oblique-plan.webp",
           "width": 2601,
           "height": 1230,
           "caption": {
@@ -108,7 +108,7 @@ window.portfolioContent = {
           "artScale": 0.92
         },
         {
-          "src": "./assets/projects/parte-aguas-layout-28-29-contrast.webp",
+          "src": "/assets/projects/parte-aguas-layout-28-29-contrast.webp",
           "width": 3001,
           "height": 1675,
           "caption": {
@@ -143,7 +143,7 @@ window.portfolioContent = {
       "year": 2026,
       "images": [
         {
-          "src": "./assets/centro-cultural-santa-catarina.webp",
+          "src": "/assets/centro-cultural-santa-catarina.webp",
           "width": 1494,
           "height": 1052,
           "caption": {
@@ -152,7 +152,7 @@ window.portfolioContent = {
           }
         },
         {
-          "src": "./assets/projects/centro-cultural-interior.webp",
+          "src": "/assets/projects/centro-cultural-interior.webp",
           "width": 628,
           "height": 436,
           "caption": {
@@ -161,7 +161,7 @@ window.portfolioContent = {
           }
         },
         {
-          "src": "./assets/projects/centro-cultural-exterior.webp",
+          "src": "/assets/projects/centro-cultural-exterior.webp",
           "width": 937,
           "height": 635,
           "caption": {
@@ -170,7 +170,7 @@ window.portfolioContent = {
           }
         },
         {
-          "src": "./assets/projects/centro-cultural-ground-floor.webp",
+          "src": "/assets/projects/centro-cultural-ground-floor.webp",
           "width": 2601,
           "height": 1647,
           "caption": {
@@ -181,7 +181,7 @@ window.portfolioContent = {
           "artScale": 0.9
         },
         {
-          "src": "./assets/projects/centro-cultural-section-a.webp",
+          "src": "/assets/projects/centro-cultural-section-a.webp",
           "width": 2601,
           "height": 582,
           "caption": {
@@ -192,7 +192,7 @@ window.portfolioContent = {
           "artScale": 0.9
         },
         {
-          "src": "./assets/projects/centro-cultural-section-b.webp",
+          "src": "/assets/projects/centro-cultural-section-b.webp",
           "width": 2601,
           "height": 724,
           "caption": {
@@ -220,7 +220,7 @@ window.portfolioContent = {
       "year": 2025,
       "images": [
         {
-          "src": "./assets/rio-amazonas-132.webp",
+          "src": "/assets/rio-amazonas-132.webp",
           "width": 2048,
           "height": 1441,
           "caption": {
@@ -229,7 +229,7 @@ window.portfolioContent = {
           }
         },
         {
-          "src": "./assets/projects/rio-amazonas-terrace.webp",
+          "src": "/assets/projects/rio-amazonas-terrace.webp",
           "width": 632,
           "height": 483,
           "caption": {
@@ -238,7 +238,7 @@ window.portfolioContent = {
           }
         },
         {
-          "src": "./assets/projects/rio-amazonas-interior.webp",
+          "src": "/assets/projects/rio-amazonas-interior.webp",
           "width": 411,
           "height": 384,
           "caption": {
@@ -247,7 +247,7 @@ window.portfolioContent = {
           }
         },
         {
-          "src": "./assets/projects/rio-amazonas-corridor.webp",
+          "src": "/assets/projects/rio-amazonas-corridor.webp",
           "width": 408,
           "height": 288,
           "caption": {
@@ -256,7 +256,7 @@ window.portfolioContent = {
           }
         },
         {
-          "src": "./assets/projects/rio-amazonas-courtyard-exterior.webp",
+          "src": "/assets/projects/rio-amazonas-courtyard-exterior.webp",
           "width": 839,
           "height": 486,
           "caption": {
@@ -270,7 +270,7 @@ window.portfolioContent = {
   "about": {
     "en": {
       "intro": [
-        "Luis Urquijo is an architecture student whose approach to design is driven by curiosity, questioning, and experimentation, with an interest in the relationships between people, spaces, materials, and their surroundings.",
+        "Luis Urquijo Elguezabal is an architecture student whose approach to design is driven by curiosity, questioning, and experimentation, with an interest in the relationships between people, spaces, materials, and their surroundings.",
         "Through drawing, model-making, and material experimentation, he explores architecture as an ongoing process: spaces can offer possibilities beyond those initially envisioned, waiting to be discovered and reinterpreted by the people who inhabit them."
       ],
       "facts": [
@@ -299,7 +299,7 @@ window.portfolioContent = {
     },
     "es": {
       "intro": [
-        "Luis Urquijo es estudiante de Arquitectura y su aproximación al diseño parte de la curiosidad, el cuestionamiento y la experimentación, con interés en las relaciones entre las personas, los espacios, los materiales y su entorno.",
+        "Luis Urquijo Elguezabal es estudiante de Arquitectura y su aproximación al diseño parte de la curiosidad, el cuestionamiento y la experimentación, con interés en las relaciones entre las personas, los espacios, los materiales y su entorno.",
         "A través del dibujo, las maquetas y la experimentación material, explora la arquitectura como un proceso continuo: los espacios pueden ofrecer posibilidades más allá de las imaginadas inicialmente, que esperan ser descubiertas y reinterpretadas por quienes los habitan."
       ],
       "facts": [

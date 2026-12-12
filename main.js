@@ -15,16 +15,11 @@
   const languageSwitch = document.getElementById('language-switch');
   const languageButtons = [...languageSwitch.querySelectorAll('[data-language]')];
   const projectContainer = document.getElementById('project-points');
-  const projects = [
-    { id: 'parte-aguas', title: 'parte.aguas', image: './assets/parte-aguas.webp', aspect: 2048 / 1441, category: { en: 'Residential', es: 'Residencial' }, latitude: 25 + 10 / 60 + 5.3 / 3600,
-      longitude: -(99 + 53 / 60 + 34.7 / 3600), coordinates: '25°10′05.3″N 99°53′34.7″W' },
-    { id: 'centro-cultural', title: 'centro cultural santa catarina', image: './assets/centro-cultural-santa-catarina.webp', aspect: 1494 / 1052, category: { en: 'Cultural', es: 'Cultural' }, latitude: 25 + 40 / 60 + 14.5 / 3600,
-      longitude: -(100 + 24 / 60 + 56.3 / 3600), coordinates: '25°40′14.5″N 100°24′56.3″W' },
-    { id: 'rio-amazonas', title: 'rio amazonas 132', image: './assets/rio-amazonas-132.webp', aspect: 2048 / 1441, category: { en: 'Multifamily Housing', es: 'Vivienda multifamiliar' }, latitude: 25 + 39 / 60 + 37.3 / 3600,
-      longitude: -(100 + 21 / 60 + 56.6 / 3600), coordinates: '25°39′37.3″N 100°21′56.6″W' }
-  ];
   const portfolio = window.portfolioContent;
-  for (const item of projects) Object.assign(item, portfolio.projects[item.id]);
+  const pages = window.portfolioPages;
+  const projects = pages.projects;
+  const initialRoute = pages.readRoute(location);
+  let lastLocationKey = '';
   const menuToggle = document.getElementById('menu-toggle');
   const floatingControls = [
     { element: menuToggle, offset: 56 },
@@ -47,8 +42,8 @@
   const viewerCount = document.getElementById('viewer-count');
   let activeGallery = null;
   let activeImage = null;
-  let panelMode = 'menu';
-  let selectedProject = null;
+  let panelMode = initialRoute.mode === 'map' ? 'menu' : initialRoute.mode;
+  let selectedProject = initialRoute.id;
   let projectFrame = 0;
   let pinnedProject = null;
   let tapOrigin = null;
@@ -70,7 +65,7 @@
       terrain: 'Relieve: INEGI / Mapzen', attribution: '© Colaboradores de OpenStreetMap', preview: 'Imagen del proyecto'
     }
   };
-  let language = 'en';
+  let language = initialRoute.language;
   let mapLoadState = 'loading';
   const roadShades = ['#aaa8a6', '#d7d5d3', '#f2f0ef'];
   const streetLineWidth = 0.16;
@@ -87,7 +82,7 @@
   let distortionFrom = 0;
   let distortionStarted = 0;
   let distortionDuration = 0;
-  let drawerOpen = false;
+  let drawerOpen = initialRoute.mode !== 'map';
   let drawerClosing = false;
   let drawerCloseTimer = 0;
   let drawerVersion = 0;
@@ -702,7 +697,8 @@
     languageSwitch.setAttribute('aria-label', text.language);
     for (const button of languageButtons) {
       const selected = button.dataset.language === language;
-      button.setAttribute('aria-pressed', String(selected));
+      if (selected) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
       button.setAttribute('aria-label', text[button.dataset.language === 'en' ? 'english' : 'spanish']);
     }
     for (const item of projects) {
@@ -717,10 +713,14 @@
     setLinkText(document.getElementById('terrain-attribution'), text.terrain);
     status.textContent = text[mapLoadState === 'error' ? 'error' : 'loading'];
     if (remember) {
+      writeLocation(pages.url(drawerOpen ? panelMode : 'map', selectedProject, language, viewer.open ? activeImage?.index : null));
       try { localStorage.setItem('urquijoelg-language', language); } catch (_) {}
     }
   }
-  languageButtons.forEach(button => button.addEventListener('click', () => setLanguage(button.dataset.language)));
+  languageButtons.forEach(button => button.addEventListener('click', event => {
+    if (!plainLinkClick(event)) return;
+    event.preventDefault(); setLanguage(button.dataset.language);
+  }));
 
   function updateLanguageUnderline() {
     const selected = languageButtons.find(button => button.dataset.language === language);
@@ -836,47 +836,44 @@
     return () => performance.now() < suppressUntil;
   }
 
-  function renderGallery(item) {
-    const media = element('section', 'project-media');
-    media.setAttribute('aria-label', panelText().gallery);
-    const gallery = element('div', 'project-gallery');
-    gallery.tabIndex = 0;
-    gallery.setAttribute('aria-label', panelText().gallery);
-    const buttons = item.images.map((image, index) => {
-      const button = element('button', 'gallery-open'); button.type = 'button';
-      button.style.aspectRatio = `${image.width} / ${image.height}`;
-      if (image.kind === 'diagram') {
-        button.classList.add('is-diagram');
-        button.style.setProperty('--art-scale', image.artScale || 0.90);
-        button.style.setProperty('--art-background', image.background || '#0a0a0a');
-      }
-      button.setAttribute('aria-label', `${panelText().viewImage}: ${imageLabel(item, index)}. ${imagePosition(index, item.images.length)}`);
-      const img = element('img'); img.src = image.src; img.alt = imageLabel(item, index);
-      img.width = image.width; img.height = image.height; img.decoding = 'async'; img.loading = 'lazy'; img.draggable = false;
-      button.append(img); button.addEventListener('click', () => openImage(item, index));
-      gallery.append(button); return button;
-    });
+  function initializeGallery(item, media) {
+    const gallery = media.querySelector('.project-gallery');
+    const buttons = [...gallery.querySelectorAll('.gallery-open')];
+    buttons.forEach((button, index) => button.addEventListener('click', event => {
+      if (!plainLinkClick(event)) return;
+      event.preventDefault(); openImage(item, index);
+    }));
     gallery.addEventListener('wheel', event => {
       if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
       event.preventDefault();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? gallery.clientWidth : 1;
       gallery.scrollLeft += event.deltaY * unit;
     }, { passive: false });
-    media.append(gallery);
     activeGallery = { id: item.id, element: gallery, update(index) {
       const button = buttons[index];
       if (!button) return;
       const box = button.getBoundingClientRect(), frame = gallery.getBoundingClientRect();
       if (box.right <= frame.left || box.left >= frame.right) gallery.scrollLeft += box.left - frame.left;
     } };
-    return media;
   }
 
-  function projectLink(item, className) {
-    const link = element('a', className);
-    link.href = `#project/${item.id}`;
-    link.dataset.projectLink = item.id;
-    return link;
+  function plainLinkClick(event) {
+    return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+  }
+
+  function updatePageMetadata() {
+    const mode = drawerOpen ? panelMode : 'map';
+    document.title = pages.title(mode, selectedProject, language);
+    document.querySelector('link[rel="canonical"]').href = pages.origin + pages.path(mode, selectedProject, language);
+    for (const code of ['en', 'es', 'x-default']) {
+      const link = document.querySelector(`link[rel="alternate"][hreflang="${code}"]`);
+      if (link) link.href = pages.origin + pages.path(mode, selectedProject, code === 'x-default' ? 'en' : code);
+    }
+    const data = document.getElementById('site-structured-data');
+    if (data) data.textContent = JSON.stringify(pages.structured(mode, selectedProject, language));
+    document.querySelector('.site-header a').href = pages.path('map', null, language);
+    projectBack.href = pages.path('projects', null, language);
+    for (const button of languageButtons) button.href = pages.url(mode, selectedProject, button.dataset.language, viewer.open ? activeImage?.index : null);
   }
 
   function updatePanelChrome() {
@@ -900,6 +897,7 @@
     menuToggle.setAttribute('aria-label', drawerOpen ? text.closeMenu : text.openMenu);
     for (const link of panelNavigation.querySelectorAll('[data-section]')) {
       const section = link.dataset.section;
+      link.href = pages.path(section, null, language);
       setLinkText(link, section === 'projects' ? text.projectsShort : text[section]);
       if (section === panelMode || section === 'projects' && panelMode === 'project') link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
@@ -907,6 +905,7 @@
     setLinkText(viewerClose, `${text.closeImage} ×`);
     panelBody.setAttribute('aria-labelledby', 'panel-heading');
     viewer.setAttribute('aria-label', text.viewImage);
+    updatePageMetadata();
   }
 
   function renderPanel(preserveScroll = false) {
@@ -917,85 +916,40 @@
     delete panelBody.dataset.project;
     panelBody.classList.toggle('panel-body--project', panelMode === 'project');
     activeGallery = null;
-    const text = panelText();
-    const content = element('div', `panel-page panel-page--${panelMode}`);
-    if (panelMode === 'projects') {
-      const list = element('ol', 'project-index');
-      projects.forEach((item, index) => {
-        const row = element('li');
-        const link = projectLink(item, 'project-index-link');
-        link.append(linkedText(String(index + 1).padStart(2, '0'), 'index-number'), linkedText(item.title, 'index-title'), linkedText(item.category[language], 'index-category'), linkedText(projectLocation(item), 'index-location'), linkedText('↗', 'index-arrow'));
-        row.append(link); list.append(row);
-      });
-      content.append(list);
-    } else if (panelMode === 'about') {
-      const about = portfolio.about[language];
-      const intro = element('div', 'about-intro');
-      for (const paragraph of about.intro) intro.append(element('p', '', paragraph));
-      const profile = element('div', 'about-profile');
-      const facts = element('dl', 'profile-facts');
-      for (const fact of about.facts) {
-        const row = element('div'); row.append(element('dt', '', fact.label), element('dd', '', fact.value)); facts.append(row);
-      }
-      const experience = element('div', 'about-experience');
-      experience.append(element('h3', 'subsection-heading', text.experience), element('p', 'experience-role', about.experience.role), element('p', 'experience-title', about.experience.title), element('p', 'experience-period', about.experience.period));
-      profile.append(facts, experience); content.append(intro, profile);
-    } else if (panelMode === 'contact') {
-      const links = element('dl', 'contact-links');
-      for (const [key, value, href] of [['email', portfolio.contact.email, `mailto:${portfolio.contact.email}`], ['phone', portfolio.contact.phone, `tel:+${portfolio.contact.phone.replace(/\D/g, '')}`], ['instagram', `@${portfolio.contact.instagram}`, `https://www.instagram.com/${portfolio.contact.instagram}/`]]) {
-        const row = element('div'); const dd = element('dd'); const link = element('a'); setLinkText(link, value); link.href = href;
-        if (key === 'instagram') { link.target = '_blank'; link.rel = 'noopener'; }
-        dd.append(link); row.append(element('dt', 'detail-label', text[key]), dd); links.append(row);
-      }
-      content.append(links);
-    } else if (panelMode === 'project') {
-      const item = projects.find(projectItem => projectItem.id === selectedProject) || projects[0];
-      const details = element('div', 'project-details');
-      details.tabIndex = 0;
-      details.setAttribute('aria-label', item.title);
+    panelBody.innerHTML = pages.renderPanel(panelMode, selectedProject, language);
+    panelBody.querySelectorAll('.link-text').forEach(node => selectionText(node, node.textContent));
+    if (panelMode === 'project') {
+      const item = projects.find(item => item.id === selectedProject);
       panelBody.dataset.project = item.id;
-      const metadata = element('div', 'project-meta');
-      metadata.append(element('p', 'detail-category', item.category[language]), element('p', 'detail-location', projectLocation(item)), element('p', 'detail-coordinates', item.coordinates));
-      const facts = element('dl', 'project-facts');
-      for (const [label, value] of [['year', item.year], ['area', `${item.area.toLocaleString(language === 'es' ? 'es-MX' : 'en-US')} m²`]]) {
-        const row = element('div'); row.append(element('dt', '', text[label]), element('dd', '', String(value))); facts.append(row);
-      }
-      metadata.append(facts); details.append(metadata);
-      for (const paragraph of item.description[language]) details.append(element('p', 'project-description', paragraph));
-      const projectNav = element('nav', 'project-pagination'); projectNav.setAttribute('aria-label', text.projects);
-      const index = projects.indexOf(item);
-      for (const [offset, label, arrow] of [[-1, text.previous, '←'], [1, text.next, '→']]) {
-        const other = projects[(index + offset + projects.length) % projects.length];
-        const link = projectLink(other, 'text-link'); setLinkText(link, `${arrow} ${other.title}`); link.setAttribute('aria-label', `${label}: ${other.title}`); projectNav.append(link);
-      }
-      details.append(projectNav);
+      const media = panelBody.querySelector('.project-media');
       if (retainedMedia && retainedGallery?.id === item.id) {
-        activeGallery = retainedGallery;
-        retainedMedia.setAttribute('aria-label', text.gallery);
-        activeGallery.element.setAttribute('aria-label', text.gallery);
-        for (const [index, button] of [...retainedMedia.querySelectorAll('.gallery-open')].entries()) {
-          button.setAttribute('aria-label', `${text.viewImage}: ${imageLabel(item, index)}. ${imagePosition(index, item.images.length)}`);
+        media.replaceWith(retainedMedia); activeGallery = retainedGallery;
+        retainedMedia.setAttribute('aria-label', panelText().gallery);
+        activeGallery.element.setAttribute('aria-label', panelText().gallery);
+        [...retainedMedia.querySelectorAll('.gallery-open')].forEach((button, index) => {
+          button.setAttribute('aria-label', `${panelText().viewImage}: ${imageLabel(item, index)}. ${imagePosition(index, item.images.length)}`);
           button.querySelector('img').alt = imageLabel(item, index);
-        }
-        content.append(details, retainedMedia);
-      } else content.append(details, renderGallery(item));
+        });
+      } else initializeGallery(item, media);
     }
-    panelBody.replaceChildren(content);
     updatePanelChrome();
-    panelBody.scrollTop = 0;
-    panelBody.scrollLeft = 0;
+    panelBody.scrollTop = panelBody.scrollLeft = 0;
     if (activeGallery) activeGallery.element.scrollLeft = galleryLeft;
     const details = panelBody.querySelector('.project-details');
     if (details) details.scrollTop = detailsTop;
   }
 
-  function panelHash(mode, id) { return mode === 'project' ? `#project/${id}` : mode === 'menu' ? '#menu' : `#${mode}`; }
+  function writeLocation(target, historyMode = 'push', state = null) {
+    if (location.pathname + location.search + location.hash !== target) {
+      history[historyMode === 'replace' ? 'replaceState' : 'pushState'](state, '', target);
+    }
+    lastLocationKey = location.pathname + location.search + location.hash;
+  }
 
   function showPanel(mode, id, historyMode = 'push') {
     if (mode === 'project' && !projects.some(item => item.id === id)) { mode = 'map'; id = null; }
     if (historyMode) {
-      const hash = panelHash(mode, id);
-      if (location.hash !== hash) history[historyMode === 'replace' ? 'replaceState' : 'pushState'](null, '', hash);
+      writeLocation(pages.url(mode, id, language), historyMode);
     }
     if (drawerOpen && panelMode === mode && (mode !== 'project' || selectedProject === id)) {
       panelBody.focus({ preventScroll: true }); return;
@@ -1016,25 +970,21 @@
   }
 
   function routeFromLocation() {
-    const [mode, id, image, number] = location.hash.slice(1).split('/');
-    if (viewer.open) viewer.close();
-    if (mode === 'project' && projects.some(item => item.id === id)) {
-      showPanel(mode, id, false);
-      const item = projects.find(item => item.id === id);
-      if (image === 'image') {
-        const index = Number(number) - 1;
-        if (Number.isInteger(index) && item.images[index]) openImage(item, index, true);
-        else history.replaceState(null, '', panelHash('project', id));
-      }
-    } else if (['menu', 'projects', 'about', 'contact'].includes(mode)) showPanel(mode, null, false);
-    else {
-      if (mode && mode !== 'map') history.replaceState(null, '', '#map');
-      showPanel('map', null, false);
+    const key = location.pathname + location.search + location.hash;
+    if (key === lastLocationKey) return;
+    const route = pages.readRoute(location);
+    if (viewer.open) { viewer.close(); activeImage = null; }
+    if (route.language !== language) setLanguage(route.language, false);
+    if (route.legacy || location.pathname.endsWith('index.html')) {
+      writeLocation(pages.url(route.mode, route.id, route.language, route.image), 'replace');
     }
+    showPanel(route.mode, route.id, false);
+    if (route.mode === 'project' && route.image !== null) openImage(projects.find(item => item.id === route.id), route.image, true);
+    lastLocationKey = location.pathname + location.search + location.hash;
   }
 
   function openImage(item, index, fromRoute = false) {
-    if (!fromRoute) history.pushState({ portfolioImage: true }, '', `#project/${item.id}/image/${index + 1}`);
+    if (!fromRoute) writeLocation(pages.url('project', item.id, language, index), 'push', { portfolioImage: true });
     viewerImage.src = item.images[index].src;
     viewerImage.alt = imageLabel(item, index);
     viewerCaption.textContent = `${item.title}: ${imageLabel(item, index)}`;
@@ -1049,16 +999,16 @@
     const { item, index } = activeImage;
     const next = index + offset;
     if (next < 0 || next >= item.images.length) return;
-    history.replaceState(history.state, '', `#project/${item.id}/image/${next + 1}`);
+    writeLocation(pages.url('project', item.id, language, next), 'replace', history.state);
     openImage(item, next, true);
   }
 
   function closeImage() {
     viewer.close();
     activeImage = null;
-    if (location.hash.includes('/image/')) {
+    if (location.hash.startsWith('#image/') || location.hash.includes('/image/')) {
       if (history.state?.portfolioImage) history.back();
-      else history.replaceState(null, '', `#project/${selectedProject}`);
+      else writeLocation(pages.path('project', selectedProject, language), 'replace');
     }
   }
 
@@ -1073,12 +1023,12 @@
     });
     drawer.addEventListener('click', event => {
       const link = event.target.closest('a[data-section], a[data-project-link]');
-      if (!link) return;
+      if (!link || !plainLinkClick(event)) return;
       event.preventDefault();
       if (link.dataset.projectLink) showPanel('project', link.dataset.projectLink);
       else showPanel(link.dataset.section);
     });
-    document.querySelector('.site-header a').addEventListener('click', event => { event.preventDefault(); showPanel('map'); });
+    document.querySelector('.site-header a').addEventListener('click', event => { if (!plainLinkClick(event)) return; event.preventDefault(); showPanel('map'); });
     panelBody.addEventListener('keydown', event => {
       if (panelMode !== 'project' || event.target.closest('.project-details')) return;
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
@@ -1098,6 +1048,7 @@
     viewer.addEventListener('cancel', event => { event.preventDefault(); closeImage(); });
     viewer.addEventListener('click', event => { if (event.target === viewer) closeImage(); });
     window.addEventListener('hashchange', routeFromLocation);
+    window.addEventListener('popstate', routeFromLocation);
     renderPanel();
   }
 
@@ -1413,7 +1364,7 @@
 
   async function loadMap() {
     try {
-      const response = await fetch('./assets/monterrey-montemorelos.json.gz');
+      const response = await fetch('/assets/monterrey-montemorelos.json.gz');
       if (!response.ok) throw new Error(`Map request: ${response.status}`);
       const data = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json();
       if (!Array.isArray(data.roads) || !data.roads.length) throw new Error('Empty road dataset');
@@ -1449,12 +1400,11 @@
       console.error('Map could not load:', error);
     }
   }
+  drawer.classList.toggle('is-open', drawerOpen);
   updateDrawerSizes();
   initializeProjects();
   initializePanels();
-  let savedLanguage = 'en';
-  try { savedLanguage = localStorage.getItem('urquijoelg-language') || 'en'; } catch (_) {}
-  setLanguage(messages[savedLanguage] ? savedLanguage : 'en', false);
+  setLanguage(initialRoute.language, false);
   document.fonts.ready.then(() => {
     updateLanguageUnderline();
   });
