@@ -6,15 +6,16 @@
   let patch, patchContext, patchPixels;
   let ready = false;
   const radiusEarth = 6378137;
+  const version = 'balanced-palette-24';
   const originWorld = origin => [origin[0] * Math.PI / 180 * radiusEarth,
     Math.asinh(Math.tan(origin[1] * Math.PI / 180)) * radiusEarth];
 
   async function load() {
-    const response = await fetch('./assets/monterrey-landscape.json');
+    const response = await fetch(`./assets/monterrey-landscape.json?v=${version}`);
     if (!response.ok) throw new Error('Landscape metadata unavailable');
     metadata = await response.json();
     image = new Image();
-    image.src = `./assets/${metadata.image}`;
+    image.src = `./assets/${metadata.image}?v=${version}`;
     await image.decode();
     const source = document.createElement('canvas');
     source.width = image.naturalWidth; source.height = image.naturalHeight;

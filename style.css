@@ -52,7 +52,7 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--title-font); font-weight: 400; }
 #project-previews { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
 .project-point { position: absolute; left: 0; top: 0; width: var(--point-size, 32px); height: var(--point-size, 32px); margin: calc(var(--point-size, 32px) / -2) 0 0 calc(var(--point-size, 32px) / -2); border-radius: 50%; }
 .project-control { position: absolute; left: calc((var(--point-size, 32px) - 44px) / 2); top: calc((var(--point-size, 32px) - 44px) / 2); width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: crosshair; pointer-events: auto; }
-.project-dot { box-shadow: 0 2px 7px 2px rgb(0 0 0 / 70%); position: absolute; inset: 0; overflow: hidden; border-radius: 50%; pointer-events: none; isolation: isolate; background: var(--foreground); }
+.project-dot { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; pointer-events: none; isolation: isolate; background: var(--foreground); }
 .project-inverted { position: absolute; inset: 0; display: block;  }
 .project-color { position: absolute; inset: 0; border-radius: 50%; background: url('./favicon.png') center / 1607.6923077% no-repeat; filter: saturate(1.1); mix-blend-mode: screen; opacity: 0; transition: opacity 140ms linear; }
 .project-preview { position: fixed; z-index: 0; display: block; object-fit: contain; border: 0; outline: 0; box-shadow: none; border-radius: 0; pointer-events: none; animation: none; transition: none; }
