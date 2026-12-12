@@ -731,7 +731,12 @@
     const mapMinimum = Math.min(height - drawerClosedHeight, Math.max(120, headerBottom + 90));
     const preferred = height * (mobile ? 0.66 : 0.60);
     const minimum = mobile ? 340 : 360;
-    drawerOpenHeight = Math.max(drawerClosedHeight, Math.min(height - mapMinimum, Math.max(minimum, preferred)));
+    const optionBoxes = [...panelNavigation.children].map(link => link.getBoundingClientRect());
+    const optionsHeight = Math.max(...optionBoxes.map(box => box.bottom)) - Math.min(...optionBoxes.map(box => box.top));
+    const desiredHeight = panelMode === 'menu'
+      ? 56 + optionsHeight + Math.max(16, safeBottom)
+      : Math.max(minimum, preferred);
+    drawerOpenHeight = Math.max(drawerClosedHeight, Math.min(height - mapMinimum, desiredHeight));
     root.style.setProperty('--drawer-closed-height', `${drawerClosedHeight}px`);
     root.style.setProperty('--drawer-open-height', `${drawerOpenHeight}px`);
   }
@@ -873,9 +878,9 @@
       panelMode === 'menu' ? text.menu : text[panelMode];
     drawer.setAttribute('aria-label', sectionLabel || text.menu);
     drawer.dataset.panel = panelMode;
-    panelHeading.textContent = sectionLabel || text.menu;
-    panelHeading.hidden = !drawerOpen;
-    headingGroup.hidden = !drawerOpen;
+    panelHeading.textContent = panelMode === 'menu' ? '' : sectionLabel || text.menu;
+    panelHeading.hidden = !drawerOpen || panelMode === 'menu';
+    headingGroup.hidden = panelHeading.hidden;
     projectBack.hidden = !drawerOpen || panelMode !== 'project';
     projectBack.setAttribute('aria-label', text.backToIndex);
     projectBack.title = text.backToIndex;
