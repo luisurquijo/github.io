@@ -14,6 +14,7 @@
   --text-muted: #716b66;
   --text-muted-dark: #bdb9b6;
   --edge: 12px;
+  --pill-height: 32px;
   --lens-radius: 70px;
   --preview-radius: 26px;
   --selection-text: var(--background);
@@ -51,7 +52,7 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--title-font); font-weight: 400; }
 #project-previews { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
 .project-point { position: absolute; left: 0; top: 0; width: var(--point-size, 32px); height: var(--point-size, 32px); margin: calc(var(--point-size, 32px) / -2) 0 0 calc(var(--point-size, 32px) / -2); border-radius: 50%; }
 .project-control { position: absolute; left: calc((var(--point-size, 32px) - 44px) / 2); top: calc((var(--point-size, 32px) - 44px) / 2); width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: crosshair; pointer-events: auto; }
-.project-dot { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; pointer-events: none; isolation: isolate; background: var(--foreground); }
+.project-dot { box-shadow: 0 2px 7px 2px rgb(0 0 0 / 70%); position: absolute; inset: 0; overflow: hidden; border-radius: 50%; pointer-events: none; isolation: isolate; background: var(--foreground); }
 .project-inverted { position: absolute; inset: 0; display: block;  }
 .project-color { position: absolute; inset: 0; border-radius: 50%; background: url('./favicon.png') center / 1607.6923077% no-repeat; filter: saturate(1.1); mix-blend-mode: screen; opacity: 0; transition: opacity 140ms linear; }
 .project-preview { position: fixed; z-index: 0; display: block; object-fit: contain; border: 0; outline: 0; box-shadow: none; border-radius: 0; pointer-events: none; animation: none; transition: none; }
@@ -202,20 +203,23 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--title-font); font-weight: 400; }
 .bottom-drawer:not(.is-open):not(.is-closing) :is(.menu-toggle, .language-switch, .project-info, .map-credit) { pointer-events: auto; }
 .menu-toggle, .language-switch { isolation: isolate; }
 .menu-toggle { position: relative; }
-.menu-toggle .link-text::before, .language-switch::before { content: ''; position: absolute; z-index: -1; background: var(--foreground); border-radius: 999px; opacity: 0; pointer-events: none; }
+.menu-toggle .link-text::before, .language-switch::before, .project-info::before { content: ''; position: absolute; z-index: -1; background: var(--foreground); border-radius: 999px; opacity: 0; pointer-events: none; top: 50%; height: var(--pill-height); transform: translateY(-50%); }
 .menu-toggle .link-text { position: relative; isolation: isolate; }
-.menu-toggle .link-text::before { inset: -8px -10px; }
-.language-switch::before { inset: 7px -10px; }
+.menu-toggle .link-text::before { left: -10px; right: -10px; }
+.language-switch::before { left: -10px; right: -10px; }
+.project-info { position: relative; isolation: isolate; }
+.project-info::before { left: 0; right: 0; }
 .bottom-drawer:not(.is-open):not(.is-closing) .menu-toggle .link-text::before,
-.bottom-drawer:not(.is-open):not(.is-closing) .language-switch::before { opacity: 1; }
+.bottom-drawer:not(.is-open):not(.is-closing) .language-switch::before,
+.bottom-drawer:not(.is-open):not(.is-closing) .project-info::before { opacity: 1; }
 .bottom-drawer:not(.is-open):not(.is-closing) .menu-toggle { margin-left: 12px; }
 .bottom-drawer:not(.is-open):not(.is-closing) .language-switch { margin-right: 10px; }
-.bottom-drawer:not(.is-open):not(.is-closing) .project-info { justify-self: start; width: max-content; max-width: 100%; min-height: 36px; padding: 5px 16px; background: var(--foreground); border-radius: 999px; }
-.bottom-drawer:not(.is-open):not(.is-closing) .project-title { font-size: 12px; }
+.bottom-drawer:not(.is-open):not(.is-closing) .project-info { justify-self: start; width: max-content; max-width: 100%; min-height: 44px; padding: 0 16px; background: transparent; border-radius: 999px; }
+.bottom-drawer:not(.is-open):not(.is-closing) .project-title { font-size: 11px; }
 .bottom-drawer:not(.is-open):not(.is-closing) .project-category { font-size: 9px; margin-top: 1px; }
 .map-credit { text-shadow: 0 1px 3px #141414; }
 @media (max-width: 600px) {
-  .bottom-drawer:not(.is-open):not(.is-closing) .project-info { padding: 5px 12px; }
+  .bottom-drawer:not(.is-open):not(.is-closing) .project-info { padding: 0 12px; }
   .bottom-drawer:not(.is-open):not(.is-closing) .project-title { font-size: 10px; }
   .bottom-drawer:not(.is-open):not(.is-closing) .project-category { font-size: 8px; }
 }

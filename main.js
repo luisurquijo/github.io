@@ -200,7 +200,7 @@
       for (let j = i + 1; j < projects.length; j++) nearest = Math.min(nearest,
         Math.hypot(projects[i].screen[0] - projects[j].screen[0], projects[i].screen[1] - projects[j].screen[1]));
     }
-    pointSize = Math.max(12, Math.min(32, nearest * 0.64));
+    pointSize = Math.max(12, Math.min(36, nearest * 0.64));
     root.style.setProperty('--point-size', `${pointSize}px`);
     const white = base.getContext('2d', { alpha: false });
     const canvasWidth = width + padding.left + padding.right;
