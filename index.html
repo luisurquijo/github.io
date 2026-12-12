@@ -11,9 +11,9 @@
   <link rel="shortcut icon" href="/favicon.ico">
   <link rel="preconnect" href="https://use.typekit.net" crossorigin>
   <link rel="stylesheet" href="https://use.typekit.net/jwq6bxx.css">
-  <link rel="stylesheet" href="./style.css?v=menu-cleanup-15">
-  <script src="./content.js?v=menu-cleanup-15" defer></script>
-  <script src="./main.js?v=menu-cleanup-15" defer></script>
+  <link rel="stylesheet" href="./style.css?v=portfolio-content-16">
+  <script src="./content.js?v=portfolio-content-16" defer></script>
+  <script src="./main.js?v=portfolio-content-16" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -54,10 +54,15 @@
       <a href="https://download.geofabrik.de/north-america/mexico.html" target="_blank" rel="noopener"><span class="link-text">Geofabrik</span></a>
     </footer>
   </section>
-  <dialog id="image-viewer" class="image-viewer" aria-label="Project image">
+  <dialog id="image-viewer" class="image-viewer" aria-label="Project image" aria-describedby="viewer-caption">
     <button id="viewer-close" class="text-button viewer-close" type="button">close</button>
     <img id="viewer-image" alt="">
-    <p id="viewer-caption"></p>
+    <p id="viewer-caption" class="sr-only"></p>
+    <div class="image-controls viewer-controls">
+      <button id="viewer-previous" class="text-button image-previous" type="button" aria-label="Previous image">←</button>
+      <output id="viewer-count" class="image-count" aria-live="polite"></output>
+      <button id="viewer-next" class="text-button image-next" type="button" aria-label="Next image">→</button>
+    </div>
   </dialog>
 </body>
 </html>

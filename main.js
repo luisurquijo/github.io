@@ -23,7 +23,7 @@
       longitude: -(100 + 21 / 60 + 56.6 / 3600), coordinates: '25°39′37.3″N 100°21′56.6″W' }
   ];
   const portfolio = window.portfolioContent;
-  for (const item of projects) Object.assign(item, portfolio.projects[item.id], { images: [{ src: item.image }] });
+  for (const item of projects) Object.assign(item, portfolio.projects[item.id]);
   const menuToggle = document.getElementById('menu-toggle');
   const drawerContent = document.getElementById('drawer-content');
   const panelNavigation = document.getElementById('panel-navigation');
@@ -32,6 +32,12 @@
   const viewerImage = document.getElementById('viewer-image');
   const viewerCaption = document.getElementById('viewer-caption');
   const viewerClose = document.getElementById('viewer-close');
+  const viewerPrevious = document.getElementById('viewer-previous');
+  const viewerNext = document.getElementById('viewer-next');
+  const viewerCount = document.getElementById('viewer-count');
+  const galleryPositions = new Map();
+  let activeGallery = null;
+  let activeImage = null;
   let panelMode = 'menu';
   let selectedProject = null;
   let lastPreviewProject = null;
@@ -739,6 +745,76 @@
     return typeof item.location === 'string' ? item.location : item.location[language];
   }
 
+  function imageLabel(item, index) {
+    return item.images[index].caption[language];
+  }
+
+  function imagePosition(index, total) {
+    return panelText().imagePosition.replace('{current}', index + 1).replace('{total}', total);
+  }
+
+  function imageControls(previous, next, count, index, total) {
+    previous.disabled = index === 0;
+    next.disabled = index === total - 1;
+    previous.setAttribute('aria-label', panelText().previousImage);
+    next.setAttribute('aria-label', panelText().nextImage);
+    count.textContent = `${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
+    count.setAttribute('aria-label', imagePosition(index, total));
+  }
+
+  function bindImageSwipe(target, change) {
+    let start = null, suppressUntil = 0;
+    target.addEventListener('pointerdown', event => {
+      start = event.pointerType === 'touch' ? [event.clientX, event.clientY] : null;
+    });
+    target.addEventListener('pointercancel', () => { start = null; });
+    target.addEventListener('pointerup', event => {
+      if (!start) return;
+      const dx = event.clientX - start[0], dy = event.clientY - start[1];
+      start = null;
+      if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      suppressUntil = performance.now() + 500;
+      change(dx < 0 ? 1 : -1);
+      event.preventDefault();
+    });
+    return () => performance.now() < suppressUntil;
+  }
+
+  function renderGallery(item) {
+    const media = element('section', 'project-media');
+    media.setAttribute('aria-label', panelText().gallery);
+    const gallery = element('div', 'project-gallery');
+    const button = element('button', 'gallery-open'); button.type = 'button';
+    const img = element('img'); img.decoding = 'async'; img.loading = 'lazy'; img.draggable = false;
+    button.append(img); gallery.append(button);
+    const controls = element('div', 'image-controls');
+    const previous = element('button', 'text-button image-previous'); previous.type = 'button'; setLinkText(previous, '←');
+    const next = element('button', 'text-button image-next'); next.type = 'button'; setLinkText(next, '→');
+    const count = element('output', 'image-count'); count.setAttribute('aria-live', 'polite');
+    controls.append(previous, count, next); media.append(gallery, controls);
+    let index = Math.min(galleryPositions.get(item.id) || 0, item.images.length - 1);
+    const update = value => {
+      index = Math.max(0, Math.min(item.images.length - 1, value));
+      galleryPositions.set(item.id, index);
+      const image = item.images[index];
+      img.src = image.src; img.alt = imageLabel(item, index);
+      img.width = image.width; img.height = image.height;
+      button.setAttribute('aria-label', `${panelText().viewImage}: ${imageLabel(item, index)}. ${imagePosition(index, item.images.length)}`);
+      imageControls(previous, next, count, index, item.images.length);
+    };
+    previous.addEventListener('click', () => update(index - 1));
+    next.addEventListener('click', () => update(index + 1));
+    media.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault(); update(index + (event.key === 'ArrowRight' ? 1 : -1));
+    });
+    const isSwipe = bindImageSwipe(button, offset => update(index + offset));
+    button.addEventListener('click', () => { if (!isSwipe()) openImage(item, index); });
+    activeGallery = { id: item.id, update };
+    update(index);
+    return media;
+  }
+
   function projectLink(item, className) {
     const link = element('a', className);
     link.href = `#project/${item.id}`;
@@ -769,6 +845,7 @@
   }
 
   function renderPanel() {
+    activeGallery = null;
     const text = panelText();
     const content = element('div', `panel-page panel-page--${panelMode}`);
     if (panelMode === 'menu') {
@@ -818,6 +895,11 @@
       const item = projects.find(projectItem => projectItem.id === selectedProject) || projects[0];
       const details = element('div', 'project-details');
       details.append(element('h2', 'panel-heading', item.title), element('p', 'detail-category', item.category[language]), element('p', 'detail-location', projectLocation(item)), element('p', 'detail-coordinates', item.coordinates));
+      const facts = element('dl', 'project-facts');
+      for (const [label, value] of [['year', item.year], ['area', `${item.area.toLocaleString(language === 'es' ? 'es-MX' : 'en-US')} m²`]]) {
+        const row = element('div'); row.append(element('dt', '', text[label]), element('dd', '', String(value))); facts.append(row);
+      }
+      details.append(facts);
       for (const paragraph of item.description[language]) details.append(element('p', 'project-description', paragraph));
       const projectNav = element('nav', 'project-pagination'); projectNav.setAttribute('aria-label', text.projects);
       const index = projects.indexOf(item);
@@ -826,15 +908,7 @@
         const link = projectLink(other, 'text-link'); setLinkText(link, `${arrow} ${other.title}`); link.setAttribute('aria-label', `${label}: ${other.title}`); projectNav.append(link);
       }
       details.append(projectNav);
-      const gallery = element('div', 'project-gallery');
-      item.images.forEach((image, index) => {
-        const figure = element('figure'); const button = element('button', 'gallery-open'); button.type = 'button';
-        button.setAttribute('aria-label', `${text.viewImage}: ${item.title}`);
-        const img = element('img'); img.src = image.src; img.alt = item.title; img.decoding = 'async';
-        button.append(img, linkedText(`${text.viewImage} ↗`, 'gallery-caption')); button.addEventListener('click', () => openImage(item, index));
-        figure.append(button); gallery.append(figure);
-      });
-      content.append(details, gallery);
+      content.append(details, renderGallery(item));
     }
     const heading = content.querySelector('h2');
     if (heading) heading.id = 'panel-heading';
@@ -889,14 +963,27 @@
   function openImage(item, index, fromRoute = false) {
     if (!fromRoute) history.pushState({ portfolioImage: true }, '', `#project/${item.id}/image/${index + 1}`);
     viewerImage.src = item.images[index].src;
-    viewerImage.alt = item.title;
-    viewerCaption.replaceChildren(element('span', 'viewer-project-title', item.title), element('span', 'viewer-project-category', `— ${item.category[language]}`));
-    if (!viewer.open) viewer.showModal();
-    viewerClose.focus();
+    viewerImage.alt = imageLabel(item, index);
+    viewerCaption.textContent = `${item.title}: ${imageLabel(item, index)}`;
+    activeImage = { item, index };
+    galleryPositions.set(item.id, index);
+    if (activeGallery?.id === item.id) activeGallery.update(index);
+    imageControls(viewerPrevious, viewerNext, viewerCount, index, item.images.length);
+    if (!viewer.open) { viewer.showModal(); viewerClose.focus(); }
+  }
+
+  function changeViewerImage(offset) {
+    if (!activeImage || !viewer.open) return;
+    const { item, index } = activeImage;
+    const next = index + offset;
+    if (next < 0 || next >= item.images.length) return;
+    history.replaceState(history.state, '', `#project/${item.id}/image/${next + 1}`);
+    openImage(item, next, true);
   }
 
   function closeImage() {
     viewer.close();
+    activeImage = null;
     if (location.hash.includes('/image/')) {
       if (history.state?.portfolioImage) history.back();
       else history.replaceState(null, '', `#project/${selectedProject}`);
@@ -921,6 +1008,14 @@
     });
     document.querySelector('.site-header a').addEventListener('click', event => { event.preventDefault(); showPanel('map'); });
     viewerClose.addEventListener('click', closeImage);
+    viewerPrevious.addEventListener('click', () => changeViewerImage(-1));
+    viewerNext.addEventListener('click', () => changeViewerImage(1));
+    viewer.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault(); changeViewerImage(event.key === 'ArrowRight' ? 1 : -1);
+    });
+    bindImageSwipe(viewerImage, changeViewerImage);
+    setLinkText(viewerPrevious, '←'); setLinkText(viewerNext, '→');
     viewer.addEventListener('cancel', event => { event.preventDefault(); closeImage(); });
     viewer.addEventListener('click', event => { if (event.target === viewer) closeImage(); });
     window.addEventListener('hashchange', routeFromLocation);
