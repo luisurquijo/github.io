@@ -220,3 +220,7 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--title-font); font-weight: 400; }
   .bottom-drawer:not(.is-open):not(.is-closing) .project-title { font-size: 10px; }
   .bottom-drawer:not(.is-open):not(.is-closing) .project-category { font-size: 8px; }
 }
+
+/* Floating navigation sits one control row above the expanded white panel. */
+.bottom-drawer.is-open :is(.menu-toggle, .language-switch) { transform: translateY(-56px); }
+.bottom-drawer.is-open .map-credit { transform: translateY(-35px); }

@@ -26,6 +26,12 @@
   const portfolio = window.portfolioContent;
   for (const item of projects) Object.assign(item, portfolio.projects[item.id]);
   const menuToggle = document.getElementById('menu-toggle');
+  const floatingControls = [
+    { element: menuToggle, offset: 56 },
+    { element: languageSwitch, offset: 56 },
+    { element: document.querySelector('.map-credit'), offset: 35 }
+  ];
+  let floatingAnimations = [];
   const panelHeading = document.getElementById('panel-heading');
   const headingGroup = document.getElementById('drawer-heading-group');
   const projectBack = document.getElementById('project-back');
@@ -136,7 +142,7 @@
     const southEast = project(bounds[2], bounds[1]);
     const sites = projects.map(item => project(item.longitude, item.latitude));
     const top = document.querySelector('.site-header').getBoundingClientRect().bottom + 36;
-    const bottom = Math.max(top + 24, height - 54);
+    const bottom = Math.max(top + 24, height - (drawerOpen ? 80 : 54));
     const targetY = (top + bottom) / 2;
     const mobileHeight = Math.max(0, Math.min(1, (window.innerHeight - 600) / 160));
     const mobileAspect = Math.max(0, Math.min(1, (0.65 - width / window.innerHeight) / 0.15));
@@ -1313,6 +1319,24 @@
     });
   }
 
+  function stopFloatingAnimations() {
+    for (const animation of floatingAnimations) animation.cancel();
+    floatingAnimations = [];
+  }
+
+  function animateFloatingControls(from, open) {
+    if (reducedMotion.matches) return;
+    const animations = floatingControls.map(({ element, offset }, index) => element.animate([
+      { transform: from[index] },
+      { transform: `translateY(${open ? -offset : 0}px)` }
+    ], { duration: 600, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }));
+    floatingAnimations = animations;
+    Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+      if (floatingAnimations !== animations) return;
+      stopFloatingAnimations();
+    });
+  }
+
   function finishDrawerClose() {
     if (drawerOpen || !drawerClosing) return;
     clearTimeout(drawerCloseTimer);
@@ -1326,6 +1350,8 @@
     const oldHeight = drawerOpenHeight;
     updateDrawerSizes();
     if (drawerOpen === open && (!open || Math.abs(oldHeight - drawerOpenHeight) < 0.5)) { updatePanelChrome(); return; }
+    const floatingFrom = floatingControls.map(({ element }) => getComputedStyle(element).transform);
+    stopFloatingAnimations();
     stopNavigation();
     mapView = new DOMMatrix();
     const version = ++drawerVersion;
@@ -1338,6 +1364,7 @@
     resetProjects();
     animateMapCamera(from, version);
     drawer.classList.toggle('is-open', open);
+    animateFloatingControls(floatingFrom, open);
     if (!reducedMotion.matches) {
       // Share the map's full timing even when an in-progress motion reverses.
       // CSS transitions shorten reversals, allowing the bar to overtake points.
@@ -1372,6 +1399,7 @@
     ++drawerVersion;
     drawerAnimation?.cancel();
     drawerAnimation = null;
+    stopFloatingAnimations();
     stopNavigation();
     mapView = new DOMMatrix();
     stopMapAnimation();
