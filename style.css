@@ -72,7 +72,6 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--title-font); font-weight: 400; }
 .text-button { border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; text-align: left; }
 .drawer-toolbar { height: 56px; position: relative; display: grid; grid-template-columns: var(--navigation-width) minmax(0, 1fr) max-content; grid-template-rows: 56px; align-items: center; column-gap: 32px; padding: 0 max(var(--edge), env(safe-area-inset-right)) 0 max(var(--edge), env(safe-area-inset-left)); }
 .menu-toggle { grid-column: 1; grid-row: 1; justify-self: start; display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; font-size: var(--type-ui); font-weight: 500; line-height: 1; }
-.drawer-label { grid-column: 2; grid-row: 1; min-width: 0; max-width: 100%; justify-self: start; font-size: var(--type-ui); font-weight: 400; line-height: 1; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .project-info { grid-column: 2; grid-row: 1; width: 100%; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
 .project-title, .project-category { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .project-title { font-family: var(--title-font); font-size: var(--type-item); font-weight: 400; line-height: 1.2; letter-spacing: -0.01em; color: var(--text-primary); }
@@ -97,7 +96,7 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--title-font); font-weight: 400; }
 .panel-heading { font-family: var(--title-font); font-size: var(--type-heading); font-weight: 400; line-height: 1.2; letter-spacing: -0.01em; color: var(--text-primary); margin: 0 0 18px; }
 .panel-page p { margin: 0 0 16px; }
 .panel-page--menu { height: 100%; }
-.panel-page--menu .panel-heading, .index-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.panel-page--menu .panel-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .project-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; height: 100%; }
 .project-card { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .project-card img { display: block; width: 100%; height: calc(100% - 48px); min-height: 0; object-fit: contain; object-position: left top; }
@@ -111,7 +110,8 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--title-font); font-weight: 400; }
 .index-category { font-size: var(--type-ui); color: var(--text-secondary); }
 .index-location { font-size: var(--type-meta); color: var(--text-muted); }
 .index-arrow { text-align: right; color: var(--text-secondary); }
-.panel-page--about { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-content: start; gap: clamp(28px, 5vw, 80px); }
+.panel-page--about { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-content: start; column-gap: clamp(28px, 5vw, 80px); row-gap: 18px; }
+.panel-page--about > .panel-heading { grid-column: 1 / -1; margin: 0; }
 .about-intro p { max-width: 64ch; line-height: 1.75; margin-bottom: 16px; }
 .profile-facts { margin: 0 0 24px; }
 .profile-facts > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: baseline; gap: 20px; margin-bottom: 12px; }
@@ -126,7 +126,6 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--title-font); font-weight: 400; }
 .contact-links dt { margin-bottom: 4px; }
 .contact-links dd { margin: 0; }
 .contact-links a { font-family: var(--body-font); font-size: 16px; font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; }
-.contact-intro { font-size: var(--type-body); line-height: 1.65; color: var(--text-secondary); }
 .panel-page--project { display: grid; grid-template-columns: minmax(240px, 0.9fr) minmax(0, 1.5fr); gap: 36px; align-content: start; }
 .project-details { min-width: 0; }
 .project-details .panel-heading { margin-bottom: 6px; }
@@ -178,7 +177,7 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--title-font); font-weight: 400; }
   .index-category { grid-column: 2; grid-row: 2; font-size: var(--type-ui); }
   .index-location { grid-column: 2; grid-row: 3; font-size: var(--type-meta); color: var(--text-muted); }
   .panel-page--about { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-  .about-profile { grid-row: 1; }
+  .about-profile { grid-row: 2; }
   .profile-facts > div { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
   .contact-links a { font-size: 13px; }
   .panel-page--project { grid-template-columns: minmax(0, 1fr); gap: 20px; }

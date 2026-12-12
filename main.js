@@ -25,7 +25,6 @@
   const portfolio = window.portfolioContent;
   for (const item of projects) Object.assign(item, portfolio.projects[item.id], { images: [{ src: item.image }] });
   const menuToggle = document.getElementById('menu-toggle');
-  const drawerLabel = document.getElementById('drawer-label');
   const drawerContent = document.getElementById('drawer-content');
   const panelNavigation = document.getElementById('panel-navigation');
   const panelBody = document.getElementById('panel-body');
@@ -497,7 +496,6 @@
     const item = !drawerOpen ? preview || (drawer.matches(':hover') && projects.find(project => project.id === lastPreviewProject)) : null;
     for (const project of projects) project.preview?.classList.toggle('is-active', project === preview);
     info.hidden = !item;
-    drawerLabel.hidden = !drawerOpen;
     if (!item) { delete info.dataset.project; return; }
     if (info.dataset.project === item.id && info.dataset.language === language) return;
     info.dataset.project = item.id; info.dataset.language = language;
@@ -635,7 +633,7 @@
   languageSwitch.addEventListener('pointerenter', hideMagnification);
 
   function setLanguage(next, remember = true) {
-    if (!messages[next]) return;
+    if (!messages[next] || remember && next === language) return;
     const previousScroll = panelBody.scrollTop;
     const previousRange = Math.max(0, panelBody.scrollHeight - panelBody.clientHeight);
     language = next;
@@ -737,6 +735,10 @@
 
   function panelText() { return portfolio.ui[language]; }
 
+  function projectLocation(item) {
+    return typeof item.location === 'string' ? item.location : item.location[language];
+  }
+
   function projectLink(item, className) {
     const link = element('a', className);
     link.href = `#project/${item.id}`;
@@ -751,17 +753,18 @@
     drawerContent.inert = !drawerOpen;
     drawerContent.setAttribute('aria-hidden', String(!drawerOpen));
     panelNavigation.setAttribute('aria-label', text.navigation);
-    drawer.setAttribute('aria-label', text[panelMode] || text.menu);
+    const sectionLabel = panelMode === 'project' ? projects.find(item => item.id === selectedProject)?.title :
+      panelMode === 'menu' ? text.selected : text[panelMode];
+    drawer.setAttribute('aria-label', sectionLabel || text.menu);
+    menuToggle.setAttribute('aria-label', drawerOpen ? text.closeMenu : text.openMenu);
     for (const link of panelNavigation.querySelectorAll('[data-section]')) {
       const section = link.dataset.section;
-      setLinkText(link, section === 'projects' && window.innerWidth <= 600 ? text.projectsShort : text[section]);
+      setLinkText(link, section === 'projects' ? text.projectsShort : text[section]);
       if (section === panelMode || section === 'projects' && panelMode === 'project') link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
-    drawerLabel.textContent = panelMode === 'menu' ? (window.innerWidth <= 600 ? text.projectsShort : text.selected) : panelMode === 'project' ? text.projects : text[panelMode] || text.menu;
-    drawerLabel.hidden = !drawerOpen;
     setLinkText(viewerClose, `${text.closeImage} ×`);
-    panelBody.setAttribute('aria-label', drawerLabel.textContent);
+    panelBody.setAttribute('aria-labelledby', 'panel-heading');
     viewer.setAttribute('aria-label', text.viewImage);
   }
 
@@ -773,28 +776,26 @@
       const cards = element('div', 'project-cards');
       projects.forEach((item, index) => {
         const link = projectLink(item, 'project-card');
-        const img = element('img'); img.src = item.image; img.alt = item.title;
+        const img = element('img'); img.src = item.image; img.alt = '';
         const caption = element('span', 'card-caption');
         caption.append(linkedText(String(index + 1).padStart(2, '0'), 'card-number'), linkedText(item.title, 'card-title'));
         link.append(img, caption); cards.append(link);
       });
       content.append(cards);
     } else if (panelMode === 'projects') {
-      const heading = element('div', 'index-heading');
-      heading.append(element('h2', 'panel-heading', text.projects), element('span', 'index-count', String(projects.length).padStart(2, '0')));
-      content.append(heading);
+      content.append(element('h2', 'panel-heading sr-only', text.projects));
       const list = element('ol', 'project-index');
       projects.forEach((item, index) => {
         const row = element('li');
         const link = projectLink(item, 'project-index-link');
-        link.append(linkedText(String(index + 1).padStart(2, '0'), 'index-number'), linkedText(item.title, 'index-title'), linkedText(item.category[language], 'index-category'), linkedText(item.location, 'index-location'), linkedText('↗', 'index-arrow'));
+        link.append(linkedText(String(index + 1).padStart(2, '0'), 'index-number'), linkedText(item.title, 'index-title'), linkedText(item.category[language], 'index-category'), linkedText(projectLocation(item), 'index-location'), linkedText('↗', 'index-arrow'));
         row.append(link); list.append(row);
       });
       content.append(list);
     } else if (panelMode === 'about') {
       const about = portfolio.about[language];
+      content.append(element('h2', 'panel-heading', text.about));
       const intro = element('div', 'about-intro');
-      intro.append(element('h2', 'panel-heading', text.aboutTitle));
       for (const paragraph of about.intro) intro.append(element('p', '', paragraph));
       const profile = element('div', 'about-profile');
       const facts = element('dl', 'profile-facts');
@@ -812,11 +813,11 @@
         if (key === 'instagram') { link.target = '_blank'; link.rel = 'noopener'; }
         dd.append(link); row.append(element('dt', 'detail-label', text[key]), dd); links.append(row);
       }
-      content.append(links, element('p', 'contact-intro', text.contactIntro));
+      content.append(links);
     } else if (panelMode === 'project') {
       const item = projects.find(projectItem => projectItem.id === selectedProject) || projects[0];
       const details = element('div', 'project-details');
-      details.append(element('h2', 'panel-heading', item.title), element('p', 'detail-category', item.category[language]), element('p', 'detail-location', item.location), element('p', 'detail-coordinates', item.coordinates));
+      details.append(element('h2', 'panel-heading', item.title), element('p', 'detail-category', item.category[language]), element('p', 'detail-location', projectLocation(item)), element('p', 'detail-coordinates', item.coordinates));
       for (const paragraph of item.description[language]) details.append(element('p', 'project-description', paragraph));
       const projectNav = element('nav', 'project-pagination'); projectNav.setAttribute('aria-label', text.projects);
       const index = projects.indexOf(item);
@@ -835,6 +836,8 @@
       });
       content.append(details, gallery);
     }
+    const heading = content.querySelector('h2');
+    if (heading) heading.id = 'panel-heading';
     panelBody.replaceChildren(content);
     panelBody.scrollTop = 0;
     updatePanelChrome();
@@ -848,7 +851,9 @@
       const hash = panelHash(mode, id);
       if (location.hash !== hash) history[historyMode === 'replace' ? 'replaceState' : 'pushState'](null, '', hash);
     }
-    if (mode === 'project' && drawerOpen && panelMode === mode && selectedProject === id) { panelBody.focus({ preventScroll: true }); return; }
+    if (drawerOpen && panelMode === mode && (mode !== 'project' || selectedProject === id)) {
+      panelBody.focus({ preventScroll: true }); return;
+    }
     if (mode === 'map') {
       const restoreFocus = drawer.contains(document.activeElement);
       if (!drawerOpen && roads.length && mapView.a !== 1) {

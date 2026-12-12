@@ -11,9 +11,9 @@
   <link rel="shortcut icon" href="/favicon.ico">
   <link rel="preconnect" href="https://use.typekit.net" crossorigin>
   <link rel="stylesheet" href="https://use.typekit.net/jwq6bxx.css">
-  <link rel="stylesheet" href="./style.css?v=typography-layout-14">
-  <script src="./content.js?v=typography-layout-14" defer></script>
-  <script src="./main.js?v=typography-layout-14" defer></script>
+  <link rel="stylesheet" href="./style.css?v=menu-cleanup-15">
+  <script src="./content.js?v=menu-cleanup-15" defer></script>
+  <script src="./main.js?v=menu-cleanup-15" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -32,7 +32,6 @@
   <section id="bottom-drawer" class="bottom-drawer" aria-label="Project panel">
     <div class="drawer-toolbar">
       <button id="menu-toggle" class="text-button menu-toggle" type="button" aria-controls="drawer-content" aria-expanded="false"><span class="link-text">menu</span></button>
-      <span id="drawer-label" class="drawer-label" hidden></span>
       <button id="project-info" class="project-info text-button" type="button" aria-live="polite" hidden>
         <span class="project-title"><span id="project-title" class="link-text"></span></span>
         <span class="project-category"><span id="project-category" class="link-text"></span></span>
@@ -43,8 +42,7 @@
     </div>
     <div id="drawer-content" class="drawer-content" inert aria-hidden="true">
       <nav id="panel-navigation" class="panel-navigation" aria-label="Main navigation">
-        <a href="#map" data-section="map">map</a>
-        <a href="#projects" data-section="projects">project index</a>
+        <a href="#projects" data-section="projects">projects</a>
         <a href="#about" data-section="about">about</a>
         <a href="#contact" data-section="contact">contact</a>
       </nav>
