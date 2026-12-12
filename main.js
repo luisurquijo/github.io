@@ -26,6 +26,8 @@
   for (const item of projects) Object.assign(item, portfolio.projects[item.id]);
   const menuToggle = document.getElementById('menu-toggle');
   const panelHeading = document.getElementById('panel-heading');
+  const headingGroup = document.getElementById('drawer-heading-group');
+  const projectBack = document.getElementById('project-back');
   const drawerContent = document.getElementById('drawer-content');
   const panelNavigation = document.getElementById('panel-navigation');
   const panelBody = document.getElementById('panel-body');
@@ -36,7 +38,6 @@
   const viewerPrevious = document.getElementById('viewer-previous');
   const viewerNext = document.getElementById('viewer-next');
   const viewerCount = document.getElementById('viewer-count');
-  const galleryScrolls = new Map();
   let activeGallery = null;
   let activeImage = null;
   let panelMode = 'menu';
@@ -697,7 +698,7 @@
       item.control.setAttribute('aria-label', `${item.title}, ${item.category[language]}`);
       item.preview.alt = `${text.preview}: ${item.title}`;
     }
-    renderPanel();
+    renderPanel(true);
     if (previousRange > 0) panelBody.scrollTop = previousScroll / previousRange * Math.max(0, panelBody.scrollHeight - panelBody.clientHeight);
     updateProjectInfo();
     updateLanguageUnderline();
@@ -822,18 +823,34 @@
     const media = element('section', 'project-media');
     media.setAttribute('aria-label', panelText().gallery);
     const gallery = element('div', 'project-gallery');
+    gallery.tabIndex = 0;
+    gallery.setAttribute('aria-label', panelText().gallery);
     const buttons = item.images.map((image, index) => {
       const button = element('button', 'gallery-open'); button.type = 'button';
       button.style.aspectRatio = `${image.width} / ${image.height}`;
+      if (image.kind === 'diagram') {
+        button.classList.add('is-diagram');
+        button.style.setProperty('--art-scale', image.artScale || 0.90);
+        button.style.setProperty('--art-background', image.background || '#0a0a0a');
+      }
       button.setAttribute('aria-label', `${panelText().viewImage}: ${imageLabel(item, index)}. ${imagePosition(index, item.images.length)}`);
       const img = element('img'); img.src = image.src; img.alt = imageLabel(item, index);
       img.width = image.width; img.height = image.height; img.decoding = 'async'; img.loading = 'lazy'; img.draggable = false;
       button.append(img); button.addEventListener('click', () => openImage(item, index));
       gallery.append(button); return button;
     });
+    gallery.addEventListener('wheel', event => {
+      if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? gallery.clientWidth : 1;
+      gallery.scrollLeft += event.deltaY * unit;
+    }, { passive: false });
     media.append(gallery);
-    activeGallery = { id: item.id, update(index) {
-      buttons[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    activeGallery = { id: item.id, element: gallery, update(index) {
+      const button = buttons[index];
+      if (!button) return;
+      const box = button.getBoundingClientRect(), frame = gallery.getBoundingClientRect();
+      if (box.right <= frame.left || box.left >= frame.right) gallery.scrollLeft += box.left - frame.left;
     } };
     return media;
   }
@@ -858,6 +875,10 @@
     drawer.dataset.panel = panelMode;
     panelHeading.textContent = sectionLabel || text.menu;
     panelHeading.hidden = !drawerOpen;
+    headingGroup.hidden = !drawerOpen;
+    projectBack.hidden = !drawerOpen || panelMode !== 'project';
+    projectBack.setAttribute('aria-label', text.backToIndex);
+    projectBack.title = text.backToIndex;
     panelBody.hidden = panelMode === 'menu';
     menuToggle.setAttribute('aria-label', drawerOpen ? text.closeMenu : text.openMenu);
     for (const link of panelNavigation.querySelectorAll('[data-section]')) {
@@ -871,8 +892,11 @@
     viewer.setAttribute('aria-label', text.viewImage);
   }
 
-  function renderPanel() {
-    if (panelBody.dataset.project && !panelBody.hidden) galleryScrolls.set(panelBody.dataset.project, panelBody.scrollLeft);
+  function renderPanel(preserveScroll = false) {
+    const retainedMedia = preserveScroll && panelMode === 'project' ? panelBody.querySelector('.project-media') : null;
+    const retainedGallery = retainedMedia ? activeGallery : null;
+    const galleryLeft = preserveScroll ? activeGallery?.element.scrollLeft || 0 : 0;
+    const detailsTop = preserveScroll ? panelBody.querySelector('.project-details')?.scrollTop || 0 : 0;
     delete panelBody.dataset.project;
     panelBody.classList.toggle('panel-body--project', panelMode === 'project');
     activeGallery = null;
@@ -897,7 +921,7 @@
         const row = element('div'); row.append(element('dt', '', fact.label), element('dd', '', fact.value)); facts.append(row);
       }
       const experience = element('div', 'about-experience');
-      experience.append(element('h3', 'subsection-heading', text.experience), element('p', 'experience-role', about.experience.role), element('p', 'experience-title', about.experience.title), element('p', 'experience-period', about.experience.period), element('p', '', about.experience.text));
+      experience.append(element('h3', 'subsection-heading', text.experience), element('p', 'experience-role', about.experience.role), element('p', 'experience-title', about.experience.title), element('p', 'experience-period', about.experience.period));
       profile.append(facts, experience); content.append(intro, profile);
     } else if (panelMode === 'contact') {
       const links = element('dl', 'contact-links');
@@ -913,12 +937,13 @@
       details.tabIndex = 0;
       details.setAttribute('aria-label', item.title);
       panelBody.dataset.project = item.id;
-      details.append(element('p', 'detail-category', item.category[language]), element('p', 'detail-location', projectLocation(item)), element('p', 'detail-coordinates', item.coordinates));
+      const metadata = element('div', 'project-meta');
+      metadata.append(element('p', 'detail-category', item.category[language]), element('p', 'detail-location', projectLocation(item)), element('p', 'detail-coordinates', item.coordinates));
       const facts = element('dl', 'project-facts');
       for (const [label, value] of [['year', item.year], ['area', `${item.area.toLocaleString(language === 'es' ? 'es-MX' : 'en-US')} m²`]]) {
         const row = element('div'); row.append(element('dt', '', text[label]), element('dd', '', String(value))); facts.append(row);
       }
-      details.append(facts);
+      metadata.append(facts); details.append(metadata);
       for (const paragraph of item.description[language]) details.append(element('p', 'project-description', paragraph));
       const projectNav = element('nav', 'project-pagination'); projectNav.setAttribute('aria-label', text.projects);
       const index = projects.indexOf(item);
@@ -927,12 +952,24 @@
         const link = projectLink(other, 'text-link'); setLinkText(link, `${arrow} ${other.title}`); link.setAttribute('aria-label', `${label}: ${other.title}`); projectNav.append(link);
       }
       details.append(projectNav);
-      content.append(details, renderGallery(item));
+      if (retainedMedia && retainedGallery?.id === item.id) {
+        activeGallery = retainedGallery;
+        retainedMedia.setAttribute('aria-label', text.gallery);
+        activeGallery.element.setAttribute('aria-label', text.gallery);
+        for (const [index, button] of [...retainedMedia.querySelectorAll('.gallery-open')].entries()) {
+          button.setAttribute('aria-label', `${text.viewImage}: ${imageLabel(item, index)}. ${imagePosition(index, item.images.length)}`);
+          button.querySelector('img').alt = imageLabel(item, index);
+        }
+        content.append(details, retainedMedia);
+      } else content.append(details, renderGallery(item));
     }
     panelBody.replaceChildren(content);
     updatePanelChrome();
     panelBody.scrollTop = 0;
-    panelBody.scrollLeft = panelBody.dataset.project ? galleryScrolls.get(panelBody.dataset.project) || 0 : 0;
+    panelBody.scrollLeft = 0;
+    if (activeGallery) activeGallery.element.scrollLeft = galleryLeft;
+    const details = panelBody.querySelector('.project-details');
+    if (details) details.scrollTop = detailsTop;
   }
 
   function panelHash(mode, id) { return mode === 'project' ? `#project/${id}` : mode === 'menu' ? '#menu' : `#${mode}`; }
@@ -1025,20 +1062,12 @@
       else showPanel(link.dataset.section);
     });
     document.querySelector('.site-header a').addEventListener('click', event => { event.preventDefault(); showPanel('map'); });
-    panelBody.addEventListener('scroll', () => {
-      if (panelBody.dataset.project) galleryScrolls.set(panelBody.dataset.project, panelBody.scrollLeft);
-    }, { passive: true });
-    panelBody.addEventListener('wheel', event => {
-      if (panelMode !== 'project' || event.ctrlKey || event.target.closest('.project-details')) return;
-      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-      event.preventDefault();
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? panelBody.clientWidth : 1;
-      panelBody.scrollLeft += event.deltaY * unit;
-    }, { passive: false });
     panelBody.addEventListener('keydown', event => {
       if (panelMode !== 'project' || event.target.closest('.project-details')) return;
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      event.preventDefault(); panelBody.scrollLeft += (event.key === 'ArrowRight' ? 1 : -1) * panelBody.clientWidth * 0.65;
+      const gallery = activeGallery?.element;
+      if (!gallery) return;
+      event.preventDefault(); gallery.scrollLeft += (event.key === 'ArrowRight' ? 1 : -1) * gallery.clientWidth * 0.65;
     });
     viewerClose.addEventListener('click', closeImage);
     viewerPrevious.addEventListener('click', () => changeViewerImage(-1));

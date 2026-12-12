@@ -80,16 +80,21 @@ window.portfolioContent = {
           "caption": {
             "en": "Inclined structural frames",
             "es": "Marcos estructurales inclinados"
-          }
+          },
+          "kind": "diagram",
+          "artScale": 0.86
         },
         {
-          "src": "./assets/projects/parte-aguas-layout-24-25.webp",
+          "src": "./assets/projects/parte-aguas-layout-24-25-contrast.webp",
           "width": 3001,
           "height": 1675,
           "caption": {
             "en": "Pavilions and continuous walkway",
             "es": "Pabellones y recorrido continuo"
-          }
+          },
+          "kind": "diagram",
+          "artScale": 0.92,
+          "background": "#141414"
         },
         {
           "src": "./assets/projects/parte-aguas-oblique-plan.webp",
@@ -98,16 +103,21 @@ window.portfolioContent = {
           "caption": {
             "en": "General oblique plan",
             "es": "Planta oblicua general"
-          }
+          },
+          "kind": "diagram",
+          "artScale": 0.92
         },
         {
-          "src": "./assets/projects/parte-aguas-layout-28-29.webp",
+          "src": "./assets/projects/parte-aguas-layout-28-29-contrast.webp",
           "width": 3001,
           "height": 1675,
           "caption": {
             "en": "Pavilion plans and sections",
             "es": "Plantas y cortes de los pabellones"
-          }
+          },
+          "kind": "diagram",
+          "artScale": 0.92,
+          "background": "#141414"
         }
       ]
     },
@@ -166,7 +176,9 @@ window.portfolioContent = {
           "caption": {
             "en": "Ground floor",
             "es": "Planta baja"
-          }
+          },
+          "kind": "diagram",
+          "artScale": 0.9
         },
         {
           "src": "./assets/projects/centro-cultural-section-a.webp",
@@ -175,7 +187,9 @@ window.portfolioContent = {
           "caption": {
             "en": "Section A–A′",
             "es": "Corte A–A′"
-          }
+          },
+          "kind": "diagram",
+          "artScale": 0.9
         },
         {
           "src": "./assets/projects/centro-cultural-section-b.webp",
@@ -184,7 +198,9 @@ window.portfolioContent = {
           "caption": {
             "en": "Section B–B′",
             "es": "Corte B–B′"
-          }
+          },
+          "kind": "diagram",
+          "artScale": 0.9
         }
       ]
     },
@@ -278,7 +294,6 @@ window.portfolioContent = {
       "experience": {
         "title": "Arq. Rolando Girodengo",
         "period": "June 2026 — present",
-        "text": "Architectural design and representation.",
         "role": "Intern"
       }
     },
@@ -308,7 +323,6 @@ window.portfolioContent = {
       "experience": {
         "title": "Arq. Rolando Girodengo",
         "period": "Junio 2026 — presente",
-        "text": "Diseño arquitectónico y representación.",
         "role": "Practicante"
       }
     }
@@ -347,7 +361,8 @@ window.portfolioContent = {
       "previousImage": "Previous image",
       "nextImage": "Next image",
       "gallery": "Project images",
-      "imagePosition": "Image {current} of {total}"
+      "imagePosition": "Image {current} of {total}",
+      "backToIndex": "Back to project index"
     },
     "es": {
       "menu": "menú",
@@ -382,7 +397,8 @@ window.portfolioContent = {
       "previousImage": "Imagen anterior",
       "nextImage": "Imagen siguiente",
       "gallery": "Imágenes del proyecto",
-      "imagePosition": "Imagen {current} de {total}"
+      "imagePosition": "Imagen {current} de {total}",
+      "backToIndex": "Volver al índice de proyectos"
     }
   }
 };
