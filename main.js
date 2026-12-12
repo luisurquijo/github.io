@@ -64,8 +64,19 @@
   let drawerVersion = 0;
   let drawerClosedHeight = 52;
   let drawerOpenHeight = Math.max(52, window.innerHeight * 0.25);
-  let hoveredProject = null;
   let lastRenderKey = '';
+  let renderedCamera = null;
+  let mapPadding = null;
+  let mapAnimations = [];
+  let mapAnimating = false;
+  let mapView = new DOMMatrix();
+  let navigationActive = false;
+  let navigationFrame = 0;
+  let navigationTimer = 0;
+  let vectorBatches = [];
+  const touchPointers = new Map();
+  let pinch = null;
+  let pan = null;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let screenRoads = [];
   let roadGrid = new Map();
@@ -93,7 +104,7 @@
   }
 
   function availableMapHeight() {
-    return Math.max(80, window.innerHeight - (drawerOpen || drawerClosing ? drawerOpenHeight : drawerClosedHeight));
+    return Math.max(80, window.innerHeight - (drawerOpen ? drawerOpenHeight : drawerClosedHeight));
   }
 
   function frameMap(width, height) {
@@ -147,11 +158,14 @@
     const width = window.innerWidth;
     const height = window.innerHeight;
     const ratio = window.devicePixelRatio || 1;
-    const key = `${width}:${height}:${ratio}:${availableMapHeight()}`;
+    const padding = mapPadding || { left: 0, top: 0, right: 0, bottom: 0 };
+    const key = `${width}:${height}:${ratio}:${availableMapHeight()}:${mapView.toString()}:${Object.values(padding).join(':')}`;
     if (key === lastRenderKey) return;
     lastRenderKey = key;
     mapPixelRatio = ratio;
-    const { screen } = frameMap(width, availableMapHeight());
+    renderedCamera = targetMapCamera();
+    const screen = (x, y) => [renderedCamera.a * x + renderedCamera.c * y + renderedCamera.e,
+      renderedCamera.b * x + renderedCamera.d * y + renderedCamera.f];
     for (const item of projects) item.screen = screen(...project(item.longitude, item.latitude));
     let nearest = Infinity;
     for (let i = 0; i < projects.length; i++) {
@@ -161,13 +175,18 @@
     pointSize = Math.max(16, Math.min(32, nearest * 0.72));
     root.style.setProperty('--point-size', `${pointSize}px`);
     const white = base.getContext('2d', { alpha: false });
-    base.width = Math.round(width * ratio);
-    base.height = Math.round(height * ratio);
-    white.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const canvasWidth = width + padding.left + padding.right;
+    const canvasHeight = height + padding.top + padding.bottom;
+    base.width = Math.round(canvasWidth * ratio);
+    base.height = Math.round(canvasHeight * ratio);
+    Object.assign(base.style, { left: `${-padding.left}px`, top: `${-padding.top}px`,
+      width: `${canvasWidth}px`, height: `${canvasHeight}px`,
+      transformOrigin: `${padding.left}px ${padding.top}px` });
+    white.setTransform(ratio, 0, 0, ratio, padding.left * ratio, padding.top * ratio);
     white.lineCap = 'round';
     white.lineJoin = 'round';
     white.fillStyle = 'rgb(20, 20, 20)';
-    white.fillRect(0, 0, width, height);
+    white.fillRect(-padding.left, -padding.top, canvasWidth, canvasHeight);
     screenRoads = [];
     roadGrid = new Map();
     white.lineWidth = 0.10;
@@ -346,13 +365,13 @@
   }
 
   function updatePointer(event) {
+    if (mapAnimating || navigationActive || touchPointers.size > 1) return;
     pointerKind = event.pointerType || 'mouse';
     if (event.pointerType === 'touch' && event.type === 'pointerdown') {
       const nearest = projects.filter(item => item.position).map(item => ({ item,
         distance: Math.hypot(item.position[0] - event.clientX, item.position[1] - event.clientY) }))
         .sort((a, b) => a.distance - b.distance)[0];
       pinnedProject = nearest && nearest.distance <= 22 ? (pinnedProject === nearest.item.id ? null : nearest.item.id) : null;
-      hoveredProject = null;
       updateProjectInfo();
     }
     pointer = [event.clientX, event.clientY];
@@ -373,7 +392,7 @@
     }
   }
   function setDistortionTarget(target) {
-    if (!target) { pinnedProject = hoveredProject = null; updateProjectInfo(); }
+    if (!target) { pinnedProject = null; updateProjectInfo(); }
     if (distortionTarget !== target) {
       distortionFrom = distortionStrength;
       distortionTarget = target;
@@ -418,17 +437,6 @@
       control.className = 'project-control';
       control.type = 'button';
       control.setAttribute('aria-expanded', 'false');
-      control.addEventListener('pointerenter', event => {
-        if (event.pointerType !== 'mouse') return;
-        hoveredProject = item.id;
-        updateProjectInfo();
-      });
-      control.addEventListener('pointerleave', event => {
-        if (event.pointerType === 'mouse' && hoveredProject === item.id) {
-          hoveredProject = null;
-          updateProjectInfo();
-        }
-      });
       control.addEventListener('click', event => {
         if (event.detail !== 0) return;
         pinnedProject = pinnedProject === item.id ? null : item.id;
@@ -438,15 +446,13 @@
         updateProjectInfo();
       });
       control.addEventListener('focus', () => {
-        if (!control.matches(':focus-visible') || !item.screen) return;
-        hoveredProject = item.id;
+        if (mapAnimating || navigationActive || !control.matches(':focus-visible') || !item.screen) return;
         pointerKind = 'keyboard';
         pointer = [...item.screen];
         setDistortionTarget(1);
         updateProjectInfo();
       });
       control.addEventListener('blur', () => {
-        if (hoveredProject === item.id) hoveredProject = null;
         if (!pinnedProject) hideMagnification();
         updateProjectInfo();
       });
@@ -457,7 +463,8 @@
   }
 
   function updateProjectInfo() {
-    const item = projects.find(project => project.id === (pinnedProject || hoveredProject));
+    // The footer and the photo share the same visible preview state.
+    const item = projects.find(project => project.previewActive && !project.preview.hidden);
     for (const project of projects) {
       if (project.preview) project.preview.classList.toggle('is-active', project === item);
     }
@@ -486,7 +493,7 @@
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.fillStyle = '#141414';
     context.fillRect(0, 0, pointSize, pointSize);
-    context.drawImage(base, left * ratio, top * ratio, pointSize * ratio, pointSize * ratio, 0, 0, pointSize, pointSize);
+    context.drawImage(base, (left + (mapPadding?.left || 0)) * ratio, (top + (mapPadding?.top || 0)) * ratio, pointSize * ratio, pointSize * ratio, 0, 0, pointSize, pointSize);
     if (lensPatch && map.classList.contains('is-magnifying')) {
       context.drawImage(lens, lensPatch.left - left, lensPatch.top - top, lensPatch.span, lensPatch.span);
     }
@@ -510,6 +517,8 @@
     const width = window.innerWidth;
     const height = availableMapHeight();
     const upper = document.querySelector('.site-header').getBoundingClientRect().bottom + 16;
+    const layoutCamera = frameMap(width, height).screen;
+    const layoutPoints = projects.map(projectItem => layoutCamera(...project(projectItem.longitude, projectItem.latitude)));
     let imageWidth = width <= 600 ? Math.min(360, width * 0.86) : 440 + random() * 120;
     imageWidth = Math.min(imageWidth, width - 24, (height - upper - 30) * item.aspect);
     for (let scale = 0; scale < 9; scale++, imageWidth *= 0.84) {
@@ -520,9 +529,9 @@
         const left = 12 + random() * (maxX - 12);
         const top = upper + random() * (maxY - upper);
         const box = { left, top, right: left + imageWidth, bottom: top + imageHeight };
-        const coversPoint = projects.some(project => project.screen &&
-          project.screen[0] + 36 > box.left && project.screen[0] - 36 < box.right &&
-          project.screen[1] + 36 > box.top && project.screen[1] - 36 < box.bottom);
+        const coversPoint = layoutPoints.some(([x, y]) =>
+          x + 36 > box.left && x - 36 < box.right &&
+          y + 36 > box.top && y - 36 < box.bottom);
         // Markers remain above the images; prefer a clear placement, then keep
         // the larger photo size instead of shrinking it around nearby points.
         if (attempt < 64 && coversPoint) continue;
@@ -558,7 +567,7 @@
       const intensity = smoothStep(1 - distance / radius) * distortionStrength;
       // Increase street contrast only inside this marker as it enters the
       // fisheye. Anchor the white background so screen blending colors lines only.
-      const contrast = 1.2 + 6.8 * intensity;
+      const contrast = 1.2 + 2.0 * intensity;
       const brightness = (0.5 + 0.5 / contrast) / (1 - 20 / 255);
       item.surface.style.filter = `invert(1) brightness(${brightness}) contrast(${contrast})`;
       item.color.style.opacity = String(intensity);
@@ -569,13 +578,10 @@
       item.previewActive = active;
       item.control.setAttribute('aria-expanded', String(active));
     }
-    if (pointerKind === 'mouse') {
-      const direct = pointer && distortionTarget > 0 && projects.find(item => item.position && Math.hypot(item.position[0] - pointer[0], item.position[1] - pointer[1]) <= pointSize / 2);
-      hoveredProject = direct ? direct.id : null;
-    }
     updateProjectInfo();
   }
 
+  initializeMapNavigation();
   map.addEventListener('pointerenter', updatePointer, { passive: true });
   map.addEventListener('pointermove', updatePointer, { passive: true });
   map.addEventListener('pointerdown', updatePointer, { passive: true });
@@ -641,7 +647,7 @@
   }
 
   function resetProjects() {
-    hoveredProject = pinnedProject = null;
+    pinnedProject = null;
     clearMagnification();
     for (const item of projects) {
       item.preview.hidden = true;
@@ -650,16 +656,213 @@
     updateProjectInfo();
   }
 
+  function cameraMatrix(screen) {
+    const [e, f] = screen(0, 0);
+    const x = screen(1000, 0), y = screen(0, 1000);
+    return new DOMMatrix([(x[0] - e) / 1000, (x[1] - f) / 1000,
+      (y[0] - e) / 1000, (y[1] - f) / 1000, e, f]);
+  }
+
+  function targetMapCamera() {
+    return mapView.multiply(cameraMatrix(frameMap(window.innerWidth, availableMapHeight()).screen));
+  }
+
+  function buildVectorBatches() {
+    vectorBatches = [];
+    let batch;
+    for (const [group, , coordinates] of roads) {
+      if (!batch || batch.group !== group || batch.count >= 256) {
+        batch = { group, count: 0, path: new Path2D() };
+        vectorBatches.push(batch);
+      }
+      batch.path.moveTo(coordinates[0], coordinates[1]);
+      for (let i = 2; i < coordinates.length; i += 2) batch.path.lineTo(coordinates[i], coordinates[i + 1]);
+      batch.count++;
+    }
+  }
+
+  function constrainMapView(scale, x, y) {
+    const width = window.innerWidth, height = availableMapHeight();
+    const zoom = Math.max(1, Math.min(6, scale));
+    return new DOMMatrix([zoom, 0, 0, zoom,
+      Math.max(width * (1 - zoom), Math.min(0, x)),
+      Math.max(height * (1 - zoom), Math.min(0, y))]);
+  }
+
+  function drawNavigation() {
+    navigationFrame = 0;
+    if (!navigationActive || !roads.length) return;
+    const width = window.innerWidth, height = window.innerHeight, ratio = window.devicePixelRatio || 1;
+    mapPadding = null;
+    mapPixelRatio = ratio;
+    if (base.width !== Math.round(width * ratio) || base.height !== Math.round(height * ratio)) {
+      base.width = Math.round(width * ratio); base.height = Math.round(height * ratio);
+    }
+    Object.assign(base.style, { left: '0px', top: '0px', width: `${width}px`, height: `${height}px`, transformOrigin: '0 0' });
+    const context = base.getContext('2d', { alpha: false });
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.fillStyle = '#141414'; context.fillRect(0, 0, width, height);
+    renderedCamera = targetMapCamera();
+    const m = renderedCamera;
+    context.setTransform(m.a * ratio, m.b * ratio, m.c * ratio, m.d * ratio, m.e * ratio, m.f * ratio);
+    context.lineWidth = 0.10 / Math.hypot(m.a, m.b);
+    context.lineCap = context.lineJoin = 'round';
+    for (const batch of vectorBatches) { context.strokeStyle = roadShades[batch.group]; context.stroke(batch.path); }
+    for (const item of projects) {
+      const [x, y] = project(item.longitude, item.latitude);
+      item.screen = [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+    }
+    cancelAnimationFrame(projectFrame);
+    drawProjects();
+    lastRenderKey = '';
+  }
+
+  function beginNavigation() {
+    if (navigationActive) return;
+    navigationActive = true;
+    resetProjects();
+    map.classList.add('is-navigating');
+  }
+
+  function queueNavigation() {
+    if (!navigationFrame) navigationFrame = requestAnimationFrame(drawNavigation);
+  }
+
+  function stopNavigation() {
+    clearTimeout(navigationTimer);
+    cancelAnimationFrame(navigationFrame);
+    navigationFrame = 0;
+    navigationActive = false;
+    touchPointers.clear(); pinch = pan = null;
+    map.classList.remove('is-navigating');
+  }
+
+  function finishNavigation() {
+    if (!navigationActive) return;
+    if (navigationFrame) { cancelAnimationFrame(navigationFrame); drawNavigation(); }
+    stopNavigation();
+    render();
+  }
+
+  function initializeMapNavigation() {
+    map.addEventListener('wheel', event => {
+      event.preventDefault();
+      if (mapAnimating || !roads.length) return;
+      beginNavigation();
+      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1);
+      const zoom = Math.max(1, Math.min(6, mapView.a * Math.exp(-delta * (event.ctrlKey ? 0.008 : 0.0018))));
+      const factor = zoom / mapView.a;
+      mapView = constrainMapView(zoom, event.clientX - (event.clientX - mapView.e) * factor,
+        event.clientY - (event.clientY - mapView.f) * factor);
+      queueNavigation();
+      clearTimeout(navigationTimer);
+      navigationTimer = setTimeout(finishNavigation, 160);
+    }, { passive: false });
+
+    const pair = () => {
+      const [a, b] = [...touchPointers.values()];
+      return { center: [(a.x + b.x) / 2, (a.y + b.y) / 2], distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
+    };
+    map.addEventListener('pointerdown', event => {
+      if (mapAnimating || !roads.length) return;
+      if (event.pointerType === 'touch') touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (touchPointers.size === 2) {
+        beginNavigation();
+        pinch = { ...pair(), view: new DOMMatrix(mapView) }; pan = null;
+        for (const id of touchPointers.keys()) map.setPointerCapture(id);
+      } else if (!navigationActive && mapView.a > 1 && (event.pointerType === 'touch' || event.button === 0)) {
+        pan = { id: event.pointerId, x: event.clientX, y: event.clientY, view: new DOMMatrix(mapView), dragging: false };
+      }
+    }, { capture: true });
+    map.addEventListener('pointermove', event => {
+      if (touchPointers.has(event.pointerId)) touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pinch && touchPointers.size >= 2) {
+        const current = pair();
+        const zoom = Math.max(1, Math.min(6, pinch.view.a * current.distance / pinch.distance));
+        const factor = zoom / pinch.view.a;
+        mapView = constrainMapView(zoom, current.center[0] - (pinch.center[0] - pinch.view.e) * factor,
+          current.center[1] - (pinch.center[1] - pinch.view.f) * factor);
+        queueNavigation();
+      } else if (pan?.id === event.pointerId) {
+        const dx = event.clientX - pan.x, dy = event.clientY - pan.y;
+        if (!pan.dragging && Math.hypot(dx, dy) > 5) {
+          beginNavigation(); pan.dragging = true; map.setPointerCapture(event.pointerId);
+        }
+        if (pan.dragging) { mapView = constrainMapView(pan.view.a, pan.view.e + dx, pan.view.f + dy); queueNavigation(); }
+      }
+    }, { capture: true });
+    const release = event => {
+      touchPointers.delete(event.pointerId);
+      if (touchPointers.size < 2) pinch = null;
+      if (pan?.id === event.pointerId) pan = null;
+      if (navigationActive && !touchPointers.size) finishNavigation();
+    };
+    map.addEventListener('pointerup', release, { capture: true });
+    map.addEventListener('pointercancel', release, { capture: true });
+  }
+
+  function visibleMapCamera() {
+    if (!renderedCamera) return null;
+    const transform = getComputedStyle(base).transform;
+    return (transform === 'none' ? new DOMMatrix() : new DOMMatrix(transform)).multiply(renderedCamera);
+  }
+
+  function stopMapAnimation() {
+    for (const animation of mapAnimations) animation.cancel();
+    mapAnimations = [];
+    mapAnimating = false;
+    mapPadding = null;
+    map.classList.remove('is-reframing');
+  }
+
+  function animateMapCamera(from, version) {
+    stopMapAnimation();
+    if (!from || !roads.length || reducedMotion.matches) { render(); return; }
+    const to = targetMapCamera();
+    const start = from.multiply(to.inverse());
+    const scale = Math.hypot(start.a, start.b), angle = Math.atan2(start.b, start.a);
+    let minX = 0, minY = 0, maxX = window.innerWidth, maxY = window.innerHeight;
+    // Draw beyond the viewport so moving and rotating the map never exposes
+    // the canvas edges. Only the compositor moves this full-resolution drawing.
+    for (let step = 0; step <= 32; step++) {
+      const t = step / 32, size = scale + (1 - scale) * t, rotation = angle * (1 - t);
+      const c = Math.cos(rotation) * size, d = Math.sin(rotation) * size;
+      const inverse = new DOMMatrix([c, d, -d, c, start.e * (1 - t), start.f * (1 - t)]).inverse();
+      for (const [x, y] of [[0, 0], [window.innerWidth, 0], [window.innerWidth, window.innerHeight], [0, window.innerHeight]]) {
+        const p = inverse.transformPoint({ x, y });
+        minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+        minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+      }
+    }
+    mapPadding = { left: Math.ceil(-minX) + 4, top: Math.ceil(-minY) + 4,
+      right: Math.ceil(maxX - window.innerWidth) + 4, bottom: Math.ceil(maxY - window.innerHeight) + 4 };
+    mapAnimating = true;
+    map.classList.add('is-reframing');
+    render();
+    cancelAnimationFrame(projectFrame);
+    drawProjects();
+    const frames = [{ transform: start.toString() }, { transform: 'matrix(1, 0, 0, 1, 0, 0)' }];
+    const timing = { duration: 600, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' };
+    projectContainer.style.transformOrigin = '0 0';
+    mapAnimations = [base.animate(frames, timing), projectContainer.animate(frames, timing)];
+    Promise.allSettled(mapAnimations.map(animation => animation.finished)).then(() => {
+      if (version !== drawerVersion || !mapAnimating) return;
+      stopMapAnimation();
+      render();
+    });
+  }
+
   function finishDrawerClose() {
     if (drawerOpen || !drawerClosing) return;
     clearTimeout(drawerCloseTimer);
     drawerClosing = false;
-    resetProjects();
-    render();
   }
 
   function setDrawer(open) {
     if (drawerOpen === open) return;
+    const from = visibleMapCamera();
+    stopNavigation();
+    mapView = new DOMMatrix();
     const version = ++drawerVersion;
     clearTimeout(drawerCloseTimer);
     drawerOpen = open;
@@ -667,14 +870,9 @@
     toggle.setAttribute('aria-expanded', String(open));
     toggle.setAttribute('aria-label', messages[language][open ? 'close' : 'open']);
     resetProjects();
-    if (open) {
-      render();
-      // Reframe the markers before the rising panel can cover them.
-      requestAnimationFrame(() => {
-        if (version === drawerVersion && drawerOpen) drawer.classList.add('is-open');
-      });
-    } else {
-      drawer.classList.remove('is-open');
+    animateMapCamera(from, version);
+    drawer.classList.toggle('is-open', open);
+    if (!open) {
       if (reducedMotion.matches) finishDrawerClose();
       else drawerCloseTimer = setTimeout(finishDrawerClose, 650);
     }
@@ -690,6 +888,10 @@
     if (drawerOpen) { setDrawer(false); toggle.focus({ preventScroll: true }); }
   });
   window.addEventListener('resize', () => {
+    ++drawerVersion;
+    stopNavigation();
+    mapView = new DOMMatrix();
+    stopMapAnimation();
     resetProjects();
     updateDrawerSizes();
     cancelAnimationFrame(resizeFrame);
@@ -725,6 +927,7 @@
         roads = data.roads;
       }
       roads.sort((a, b) => a[0] - b[0]);
+      buildVectorBatches();
       render();
       mapLoadState = 'loaded';
       status.hidden = true;

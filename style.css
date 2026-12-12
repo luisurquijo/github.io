@@ -63,6 +63,7 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--title-font); }
 #map, #street-map, #project-points { position: fixed; inset: 0; width: 100%; height: 100%; }
 #map { overflow: hidden; touch-action: none; }
 #street-map { display: block; }
+#map.is-reframing .project-control, #map.is-navigating .project-control { pointer-events: none; }
 #lens-map {
   position: fixed;
   display: none;
@@ -75,7 +76,7 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--title-font); }
 .project-control { position: absolute; left: calc((var(--point-size, 32px) - 44px) / 2); top: calc((var(--point-size, 32px) - 44px) / 2); width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: crosshair; pointer-events: auto; }
 .project-dot { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; pointer-events: none; isolation: isolate; }
 .project-inverted { position: absolute; inset: 0; display: block; filter: invert(1) contrast(1.2); }
-.project-color { position: absolute; inset: 0; border-radius: 50%; background: url('./favicon.png') center / 1607.6923077% no-repeat; filter: saturate(1.35); mix-blend-mode: screen; opacity: 0; transition: opacity 140ms linear; }
+.project-color { position: absolute; inset: 0; border-radius: 50%; background: url('./favicon.png') center / 1607.6923077% no-repeat; filter: saturate(1.1); mix-blend-mode: screen; opacity: 0; transition: opacity 140ms linear; }
 .project-preview { position: fixed; z-index: 0; display: block; object-fit: contain; border: 0; outline: 0; box-shadow: none; border-radius: 0; pointer-events: none; animation: none; transition: none; }
 .project-preview.is-active { z-index: 1; }
 .map-status { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); margin: 0; font-size: 11px; color: var(--foreground); text-align: center; width: min(85%, 420px); line-height: 1.7; }
