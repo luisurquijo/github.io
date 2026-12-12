@@ -202,10 +202,12 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--title-font); font-weight: 400; }
 .bottom-drawer:not(.is-open):not(.is-closing) :is(.menu-toggle, .language-switch, .project-info, .map-credit) { pointer-events: auto; }
 .menu-toggle, .language-switch { isolation: isolate; }
 .menu-toggle { position: relative; }
-.menu-toggle::before, .language-switch::before { content: ''; position: absolute; z-index: -1; background: var(--foreground); border-radius: 999px; opacity: 0; pointer-events: none; }
-.menu-toggle::before { inset: 7px -12px; }
+.menu-toggle .link-text::before, .language-switch::before { content: ''; position: absolute; z-index: -1; background: var(--foreground); border-radius: 999px; opacity: 0; pointer-events: none; }
+.menu-toggle .link-text { position: relative; isolation: isolate; }
+.menu-toggle .link-text::before { inset: -8px -10px; }
 .language-switch::before { inset: 7px -10px; }
-.bottom-drawer:not(.is-open):not(.is-closing) :is(.menu-toggle, .language-switch)::before { opacity: 1; }
+.bottom-drawer:not(.is-open):not(.is-closing) .menu-toggle .link-text::before,
+.bottom-drawer:not(.is-open):not(.is-closing) .language-switch::before { opacity: 1; }
 .bottom-drawer:not(.is-open):not(.is-closing) .menu-toggle { margin-left: 12px; }
 .bottom-drawer:not(.is-open):not(.is-closing) .language-switch { margin-right: 10px; }
 .bottom-drawer:not(.is-open):not(.is-closing) .project-info { justify-self: start; width: max-content; max-width: 100%; min-height: 36px; padding: 5px 12px; background: var(--foreground); border-radius: 4px; }

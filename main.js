@@ -66,7 +66,8 @@
   };
   let language = 'en';
   let mapLoadState = 'loading';
-  const roadShades = ['#858483', '#c2c0bf', '#f2f0ef'];
+  const roadShades = ['#aaa8a6', '#d7d5d3', '#f2f0ef'];
+  const streetLineWidth = 0.16;
   const earthRadius = 6378137;
   let roads = [];
   let origin;
@@ -217,7 +218,7 @@
     landscape.draw(white, renderedCamera, origin);
     screenRoads = [];
     roadGrid = new Map();
-    white.lineWidth = 0.10;
+    white.lineWidth = streetLineWidth;
     let paintPath = null;
     let paintGroup = -1;
     let paintCount = 0;
@@ -363,7 +364,7 @@
       pointer, radius, strength: distortionStrength, camera: renderedCamera, origin });
     context.lineCap = 'round';
     context.lineJoin = 'round';
-    context.lineWidth = 0.10;
+    context.lineWidth = streetLineWidth;
 
     // Redraw the original street geometry at the lens's native resolution.
     // Subdivide only the part of each segment inside the distortion.
@@ -542,7 +543,7 @@
     context.setTransform(ratio, 0, 0, ratio, -left * ratio, -top * ratio);
     context.fillStyle = '#141414';
     context.fillRect(left, top, pointSize, pointSize);
-    context.lineWidth = 0.10; context.lineCap = 'round'; context.lineJoin = 'round';
+    context.lineWidth = streetLineWidth; context.lineCap = 'round'; context.lineJoin = 'round';
     const radius = parseFloat(getComputedStyle(root).getPropertyValue('--lens-radius'));
     // The radial deformation displaces geometry by at most 0.143 * radius.
     const margin = pointer && distortionStrength ? radius * 0.15 + 1 : 1;
@@ -1144,7 +1145,7 @@
     landscape.draw(context, renderedCamera, origin);
     const m = renderedCamera;
     context.setTransform(m.a * ratio, m.b * ratio, m.c * ratio, m.d * ratio, m.e * ratio, m.f * ratio);
-    context.lineWidth = 0.10 / Math.hypot(m.a, m.b);
+    context.lineWidth = streetLineWidth / Math.hypot(m.a, m.b);
     context.lineCap = context.lineJoin = 'round';
     for (const batch of vectorBatches) { context.strokeStyle = roadShades[batch.group]; context.stroke(batch.path); }
     for (const item of projects) {
