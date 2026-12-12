@@ -2,6 +2,7 @@
   'use strict';
 
   const root = document.documentElement;
+  const landscape = window.portfolioLandscape || { load: () => Promise.resolve(), draw() {}, drawPatch() {} };
   const map = document.getElementById('map');
   const base = document.getElementById('street-map');
   const lens = document.getElementById('lens-map');
@@ -53,14 +54,14 @@
       panel: 'Project panel', open: 'Open panel', close: 'Close panel',
       loading: 'Loading map…', error: 'The map could not be loaded. Please reload the page.',
       language: 'Language', english: 'English', spanish: 'Spanish',
-      attribution: '© OpenStreetMap contributors', preview: 'Project image'
+      terrain: 'Terrain: INEGI / Mapzen', attribution: '© OpenStreetMap contributors', preview: 'Project image'
     },
     es: {
       map: 'Mapa de calles de Monterrey a Montemorelos', projects: 'Proyectos',
       panel: 'Panel de proyectos', open: 'Abrir panel', close: 'Cerrar panel',
       loading: 'Cargando mapa…', error: 'No se pudo cargar el mapa. Vuelve a cargar la página.',
       language: 'Idioma', english: 'Inglés', spanish: 'Español',
-      attribution: '© Colaboradores de OpenStreetMap', preview: 'Imagen del proyecto'
+      terrain: 'Relieve: INEGI / Mapzen', attribution: '© Colaboradores de OpenStreetMap', preview: 'Imagen del proyecto'
     }
   };
   let language = 'en';
@@ -213,6 +214,7 @@
     white.lineJoin = 'round';
     white.fillStyle = 'rgb(20, 20, 20)';
     white.fillRect(-padding.left, -padding.top, canvasWidth, canvasHeight);
+    landscape.draw(white, renderedCamera, origin);
     screenRoads = [];
     roadGrid = new Map();
     white.lineWidth = 0.10;
@@ -357,6 +359,8 @@
     context.globalCompositeOperation = 'source-over';
     context.fillStyle = 'rgb(20, 20, 20)';
     context.fillRect(left, top, size / ratio, size / ratio);
+    landscape.drawPatch(context, { left, top, span: size / ratio, ratio,
+      pointer, radius, strength: distortionStrength, camera: renderedCamera, origin });
     context.lineCap = 'round';
     context.lineJoin = 'round';
     context.lineWidth = 0.10;
@@ -703,6 +707,7 @@
     updateProjectInfo();
     updateLanguageUnderline();
     setLinkText(document.getElementById('map-attribution'), text.attribution);
+    setLinkText(document.getElementById('terrain-attribution'), text.terrain);
     status.textContent = text[mapLoadState === 'error' ? 'error' : 'loading'];
     if (remember) {
       try { localStorage.setItem('urquijoelg-language', language); } catch (_) {}
@@ -1136,6 +1141,7 @@
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.fillStyle = '#141414'; context.fillRect(0, 0, width, height);
     renderedCamera = targetMapCamera();
+    landscape.draw(context, renderedCamera, origin);
     const m = renderedCamera;
     context.setTransform(m.a * ratio, m.b * ratio, m.c * ratio, m.d * ratio, m.e * ratio, m.f * ratio);
     context.lineWidth = 0.10 / Math.hypot(m.a, m.b);
@@ -1310,6 +1316,7 @@
     if (drawerOpen || !drawerClosing) return;
     clearTimeout(drawerCloseTimer);
     drawerClosing = false;
+    drawer.classList.remove('is-closing');
   }
 
   function setDrawer(open) {
@@ -1324,6 +1331,7 @@
     clearTimeout(drawerCloseTimer);
     drawerOpen = open;
     drawerClosing = !open;
+    drawer.classList.toggle('is-closing', !open);
     drawerAnimation?.cancel();
     drawerAnimation = null;
     resetProjects();
@@ -1422,5 +1430,9 @@
     updateLanguageUnderline();
   });
   routeFromLocation();
+  landscape.load().then(() => {
+    lastRenderKey = '';
+    if (!mapAnimating && !navigationActive) render();
+  }).catch(error => console.warn('Landscape unavailable; using the street map:', error));
   loadMap();
 })();

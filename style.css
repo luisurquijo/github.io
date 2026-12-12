@@ -195,3 +195,25 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--title-font); font-weight: 400; }
 @media (prefers-reduced-motion: reduce) {
   .drawer-content, .language-switch::after, .project-color { transition: none; }
 }
+
+/* Small floating controls leave the landscape open when the panel is closed. */
+.bottom-drawer:not(.is-open):not(.is-closing) { background: transparent; pointer-events: none; }
+.bottom-drawer:not(.is-open):not(.is-closing) .drawer-toolbar { pointer-events: none; }
+.bottom-drawer:not(.is-open):not(.is-closing) :is(.menu-toggle, .language-switch, .project-info, .map-credit) { pointer-events: auto; }
+.menu-toggle, .language-switch { isolation: isolate; }
+.menu-toggle { position: relative; }
+.menu-toggle::before, .language-switch::before { content: ''; position: absolute; z-index: -1; background: var(--foreground); border-radius: 999px; opacity: 0; pointer-events: none; }
+.menu-toggle::before { inset: 7px -12px; }
+.language-switch::before { inset: 7px -10px; }
+.bottom-drawer:not(.is-open):not(.is-closing) :is(.menu-toggle, .language-switch)::before { opacity: 1; }
+.bottom-drawer:not(.is-open):not(.is-closing) .menu-toggle { margin-left: 12px; }
+.bottom-drawer:not(.is-open):not(.is-closing) .language-switch { margin-right: 10px; }
+.bottom-drawer:not(.is-open):not(.is-closing) .project-info { justify-self: start; width: max-content; max-width: 100%; min-height: 36px; padding: 5px 12px; background: var(--foreground); border-radius: 4px; }
+.bottom-drawer:not(.is-open):not(.is-closing) .project-title { font-size: 12px; }
+.bottom-drawer:not(.is-open):not(.is-closing) .project-category { font-size: 9px; margin-top: 1px; }
+.map-credit { text-shadow: 0 1px 3px #141414; }
+@media (max-width: 600px) {
+  .bottom-drawer:not(.is-open):not(.is-closing) .project-info { padding: 5px 8px; }
+  .bottom-drawer:not(.is-open):not(.is-closing) .project-title { font-size: 10px; }
+  .bottom-drawer:not(.is-open):not(.is-closing) .project-category { font-size: 8px; }
+}

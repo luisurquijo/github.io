@@ -21,3 +21,18 @@ geocoding requests to third-party map services.
 
 Adobe Fonts are loaded with the account owner's web-project embed code.
 No Adobe font files are stored in this repository.
+
+## Elevation relief
+
+`assets/monterrey-landscape.webp` is an original cartographic rendering made
+from Mapzen / AWS Terrain Tiles (Terrarium format), sampled at zoom 11.
+Mexico terrain data source: INEGI, Continental relief, 2016.
+Global source coverage also includes NASA / USGS SRTM and GMTED2010.
+The rendering uses a seeded grain and a custom pigment palette.
+
+- Dataset: https://registry.opendata.aws/terrain-tiles/
+- Terrain tile sources and attribution: https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+- Mexico source: https://www.inegi.org.mx/temas/relieve/continental/
+
+The elevation texture and its Mercator bounds are hosted locally with the
+portfolio. No elevation requests are made to third parties by visitors.
