@@ -1,5 +1,5 @@
 window.portfolioContent = {
-  contact: { email: 'luisurquijoelguezabal@gmail.com', instagram: 'urquijoelg' },
+  contact: { email: 'luisurquijoelguezabal@gmail.com', phone: '+52 81 8085 5663', instagram: 'urquijoelg' },
   projects: {
     'parte-aguas': {
       location: 'Montemorelos, Nuevo León',
@@ -40,7 +40,7 @@ window.portfolioContent = {
     }
   },
   ui: {
-    en: { menu: 'menu', close: 'close', map: 'map', projects: 'project index', about: 'about', contact: 'contact', selected: 'selected projects', project: 'project', category: 'category', location: 'location', coordinates: 'coordinates', viewProject: 'View project', viewImage: 'Enlarge image', closeImage: 'Close image', previous: 'Previous project', next: 'Next project', email: 'email', instagram: 'instagram', contactIntro: 'For conversations, collaborations, and project inquiries.', image: 'image', returnMap: 'Return to map', navigation: 'Main navigation', aboutTitle: 'Luis Urquijo Elguezabal', experience: 'experience', current: 'Current section' },
-    es: { menu: 'menú', close: 'cerrar', map: 'mapa', projects: 'lista de proyectos', about: 'acerca de', contact: 'contacto', selected: 'proyectos seleccionados', project: 'proyecto', category: 'categoría', location: 'ubicación', coordinates: 'coordenadas', viewProject: 'Ver proyecto', viewImage: 'Ampliar imagen', closeImage: 'Cerrar imagen', previous: 'Proyecto anterior', next: 'Proyecto siguiente', email: 'correo', instagram: 'instagram', contactIntro: 'Para conversaciones, colaboraciones y consultas sobre proyectos.', image: 'imagen', returnMap: 'Volver al mapa', navigation: 'Navegación principal', aboutTitle: 'Luis Urquijo Elguezabal', experience: 'experiencia', current: 'Sección actual' }
+    en: { menu: 'menu', close: 'close', map: 'map', projects: 'project index', projectsShort: 'projects', about: 'about', contact: 'contact', selected: 'selected projects', project: 'project', category: 'category', location: 'location', coordinates: 'coordinates', viewProject: 'View project', viewImage: 'Enlarge image', closeImage: 'Close image', previous: 'Previous project', next: 'Next project', email: 'email', phone: 'phone', instagram: 'instagram', contactIntro: 'For conversations, collaborations, and project inquiries.', image: 'image', returnMap: 'Return to map', navigation: 'Main navigation', aboutTitle: 'Luis Urquijo Elguezabal', experience: 'experience', current: 'Current section' },
+    es: { menu: 'menú', close: 'cerrar', map: 'mapa', projects: 'lista de proyectos', projectsShort: 'proyectos', about: 'acerca de', contact: 'contacto', selected: 'proyectos seleccionados', project: 'proyecto', category: 'categoría', location: 'ubicación', coordinates: 'coordenadas', viewProject: 'Ver proyecto', viewImage: 'Ampliar imagen', closeImage: 'Cerrar imagen', previous: 'Proyecto anterior', next: 'Proyecto siguiente', email: 'correo', phone: 'teléfono', instagram: 'instagram', contactIntro: 'Para conversaciones, colaboraciones y consultas sobre proyectos.', image: 'imagen', returnMap: 'Volver al mapa', navigation: 'Navegación principal', aboutTitle: 'Luis Urquijo Elguezabal', experience: 'experiencia', current: 'Sección actual' }
   }
 };

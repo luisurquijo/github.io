@@ -77,6 +77,7 @@
   let drawerClosing = false;
   let drawerCloseTimer = 0;
   let drawerVersion = 0;
+  let drawerAnimation = null;
   let drawerClosedHeight = 56;
   let drawerOpenHeight = Math.max(56, window.innerHeight * 0.38);
   let lastRenderKey = '';
@@ -133,6 +134,7 @@
     const mobileAspect = Math.max(0, Math.min(1, (0.65 - width / window.innerHeight) / 0.15));
     const preferred = width <= 600 ? Math.PI * (0.1 + 0.13 * Math.min(mobileHeight, mobileAspect)) : 0;
     let fallback;
+    let fallbackScale = 0;
     for (let step = 0; step <= 90; step++) {
       const bearing = preferred - step * Math.PI / 180;
       const cosine = Math.cos(bearing), sine = Math.sin(bearing);
@@ -161,7 +163,10 @@
           ((x - center[0]) * cosine - (y - center[1]) * sine) * scale + targetX,
           ((x - center[0]) * sine + (y - center[1]) * cosine) * scale + targetY
         ] });
-        if (!fallback && fraction === 0.5) fallback = camera(fit * 0.98);
+        if (fraction === 0.5 && fit > fallbackScale) {
+          fallbackScale = fit;
+          fallback = camera(fit * 0.96);
+        }
         if (cover <= fit) return camera(cover);
       }
     }
@@ -187,7 +192,7 @@
       for (let j = i + 1; j < projects.length; j++) nearest = Math.min(nearest,
         Math.hypot(projects[i].screen[0] - projects[j].screen[0], projects[i].screen[1] - projects[j].screen[1]));
     }
-    pointSize = Math.max(8, Math.min(32, nearest * 0.64));
+    pointSize = Math.max(12, Math.min(32, nearest * 0.64));
     root.style.setProperty('--point-size', `${pointSize}px`);
     const white = base.getContext('2d', { alpha: false });
     const canvasWidth = width + padding.left + padding.right;
@@ -585,7 +590,8 @@
       item.element.style.transform = `translate(${x}px, ${y}px)`;
       paintInvertedMap(item.surface, x - pointSize / 2, y - pointSize / 2);
       const distance = pointer ? Math.hypot(item.screen[0] - pointer[0], item.screen[1] - pointer[1]) : Infinity;
-      const intensity = smoothStep(1 - distance / radius) * distortionStrength;
+      const selected = drawerOpen && panelMode === 'project' && selectedProject === item.id;
+      const intensity = selected ? 1 : smoothStep(1 - distance / radius) * distortionStrength;
       // Increase street contrast only inside this marker as it enters the
       // fisheye. Anchor the white background so screen blending colors lines only.
       const contrast = 1.2 + 2.0 * intensity;
@@ -597,8 +603,8 @@
       if (active && !item.previewActive) item.preview.hidden = !placePreview(item);
       else if (!active) item.preview.hidden = true;
       item.previewActive = active;
-      item.element.classList.toggle('is-selected', drawerOpen && panelMode === 'project' && selectedProject === item.id);
-      item.control.setAttribute('aria-expanded', String(active || drawerOpen && panelMode === 'project' && selectedProject === item.id));
+      item.element.classList.toggle('is-selected', selected);
+      item.control.setAttribute('aria-expanded', String(active || selected));
     }
     updateProjectInfo();
   }
@@ -680,8 +686,8 @@
     const headerBottom = document.querySelector('.site-header').getBoundingClientRect().bottom;
     const mapMinimum = Math.min(height - drawerClosedHeight, Math.max(120, headerBottom + 90));
     const reading = panelMode === 'project' || panelMode === 'about';
-    const preferred = height * (reading ? (mobile ? 0.66 : 0.5) : (mobile ? 0.56 : panelMode === 'contact' ? 0.32 : 0.38));
-    const minimum = reading ? (mobile ? 340 : 300) : (mobile ? 300 : 220);
+    const preferred = height * (reading ? (mobile ? 0.66 : 0.5) : (mobile ? 0.56 : panelMode === 'contact' ? 0.4 : 0.38));
+    const minimum = reading ? (mobile ? 340 : 300) : panelMode === 'contact' ? 360 : (mobile ? 300 : 220);
     drawerOpenHeight = Math.max(drawerClosedHeight, Math.min(height - mapMinimum, Math.max(minimum, preferred)));
     root.style.setProperty('--drawer-closed-height', `${drawerClosedHeight}px`);
     root.style.setProperty('--drawer-open-height', `${drawerOpenHeight}px`);
@@ -748,11 +754,11 @@
     drawer.setAttribute('aria-label', text[panelMode] || text.menu);
     for (const link of panelNavigation.querySelectorAll('[data-section]')) {
       const section = link.dataset.section;
-      setLinkText(link, text[section]);
+      setLinkText(link, section === 'projects' && window.innerWidth <= 600 ? text.projectsShort : text[section]);
       if (section === panelMode || section === 'projects' && panelMode === 'project') link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
-    drawerLabel.textContent = panelMode === 'menu' ? text.selected : panelMode === 'project' ? text.projects : text[panelMode] || text.menu;
+    drawerLabel.textContent = panelMode === 'menu' ? (window.innerWidth <= 600 ? text.projectsShort : text.selected) : panelMode === 'project' ? text.projects : text[panelMode] || text.menu;
     drawerLabel.hidden = !drawerOpen;
     setLinkText(viewerClose, `${text.closeImage} ×`);
     panelBody.setAttribute('aria-label', drawerLabel.textContent);
@@ -796,12 +802,12 @@
         const row = element('div'); row.append(element('dt', '', fact.label), element('dd', '', fact.value)); facts.append(row);
       }
       const experience = element('div', 'about-experience');
-      experience.append(element('h3', 'detail-label', text.experience), element('p', 'experience-title', about.experience.title), element('p', 'experience-period', about.experience.period), element('p', '', about.experience.text));
+      experience.append(element('h3', 'subsection-heading', text.experience), element('p', 'experience-title', about.experience.title), element('p', 'experience-period', about.experience.period), element('p', '', about.experience.text));
       profile.append(facts, experience); content.append(intro, profile);
     } else if (panelMode === 'contact') {
       content.append(element('h2', 'panel-heading', text.contact));
       const links = element('dl', 'contact-links');
-      for (const [key, value, href] of [['email', portfolio.contact.email, `mailto:${portfolio.contact.email}`], ['instagram', `@${portfolio.contact.instagram}`, `https://www.instagram.com/${portfolio.contact.instagram}/`]]) {
+      for (const [key, value, href] of [['email', portfolio.contact.email, `mailto:${portfolio.contact.email}`], ['phone', portfolio.contact.phone, `tel:+${portfolio.contact.phone.replace(/\D/g, '')}`], ['instagram', `@${portfolio.contact.instagram}`, `https://www.instagram.com/${portfolio.contact.instagram}/`]]) {
         const row = element('div'); const dd = element('dd'); const link = element('a'); setLinkText(link, value); link.href = href;
         if (key === 'instagram') { link.target = '_blank'; link.rel = 'noopener'; }
         dd.append(link); row.append(element('dt', 'detail-label', text[key]), dd); links.append(row);
@@ -879,7 +885,7 @@
     if (!fromRoute) history.pushState({ portfolioImage: true }, '', `#project/${item.id}/image/${index + 1}`);
     viewerImage.src = item.images[index].src;
     viewerImage.alt = item.title;
-    viewerCaption.textContent = `${item.title} — ${item.category[language]}`;
+    viewerCaption.replaceChildren(element('span', 'viewer-project-title', item.title), element('span', 'viewer-project-category', `— ${item.category[language]}`));
     if (!viewer.open) viewer.showModal();
     viewerClose.focus();
   }
@@ -1076,18 +1082,28 @@
   }
 
   function animateMapCamera(from, version) {
+    const parentStyle = getComputedStyle(projectContainer).transform;
+    const pointStyle = projects[0]?.element ? getComputedStyle(projects[0].element).transform : 'none';
+    const parentMatrix = parentStyle === 'none' ? new DOMMatrix() : new DOMMatrix(parentStyle);
+    const pointMatrix = pointStyle === 'none' ? new DOMMatrix() : new DOMMatrix(pointStyle);
+    const previousDiameter = pointSize * Math.hypot(parentMatrix.a, parentMatrix.b) * Math.hypot(pointMatrix.a, pointMatrix.b);
     stopMapAnimation();
     if (!from || !roads.length || reducedMotion.matches) { render(); return; }
     const to = targetMapCamera();
     const start = from.multiply(to.inverse());
-    const scale = Math.hypot(start.a, start.b), angle = Math.atan2(start.b, start.a);
+    // Linear camera coefficients keep every marker on the straight path
+    // between its two fitted positions instead of swinging off-screen.
+    const matrixAt = t => new DOMMatrix([
+      start.a + (1 - start.a) * t, start.b * (1 - t),
+      start.c * (1 - t), start.d + (1 - start.d) * t,
+      start.e * (1 - t), start.f * (1 - t)
+    ]);
     let minX = 0, minY = 0, maxX = window.innerWidth, maxY = window.innerHeight;
     // Draw beyond the viewport so moving and rotating the map never exposes
     // the canvas edges. Only the compositor moves this full-resolution drawing.
     for (let step = 0; step <= 32; step++) {
-      const t = step / 32, size = scale + (1 - scale) * t, rotation = angle * (1 - t);
-      const c = Math.cos(rotation) * size, d = Math.sin(rotation) * size;
-      const inverse = new DOMMatrix([c, d, -d, c, start.e * (1 - t), start.f * (1 - t)]).inverse();
+      const t = step / 32;
+      const inverse = matrixAt(t).inverse();
       for (const [x, y] of [[0, 0], [window.innerWidth, 0], [window.innerWidth, window.innerHeight], [0, window.innerHeight]]) {
         const p = inverse.transformPoint({ x, y });
         minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
@@ -1101,10 +1117,21 @@
     render();
     cancelAnimationFrame(projectFrame);
     drawProjects();
-    const frames = [{ transform: start.toString() }, { transform: 'matrix(1, 0, 0, 1, 0, 0)' }];
+    const frames = Array.from({ length: 33 }, (_, index) => ({ offset: index / 32, transform: matrixAt(index / 32).toString() }));
     const timing = { duration: 600, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' };
     projectContainer.style.transformOrigin = '0 0';
     mapAnimations = [base.animate(frames, timing), projectContainer.animate(frames, timing)];
+    for (const item of projects) {
+      if (!item.position) continue;
+      const [x, y] = item.position;
+      const markerFrames = frames.map(({ offset }) => {
+        const matrix = matrixAt(offset);
+        const diameter = previousDiameter + (pointSize - previousDiameter) * offset;
+        const counterScale = diameter / (pointSize * Math.hypot(matrix.a, matrix.b));
+        return { offset, transform: `translate(${x}px, ${y}px) scale(${counterScale})` };
+      });
+      mapAnimations.push(item.element.animate(markerFrames, timing));
+    }
     Promise.allSettled(mapAnimations.map(animation => animation.finished)).then(() => {
       if (version !== drawerVersion || !mapAnimating) return;
       stopMapAnimation();
@@ -1120,6 +1147,7 @@
 
   function setDrawer(open) {
     const from = visibleMapCamera();
+    const previousBar = drawer.getBoundingClientRect();
     const oldHeight = drawerOpenHeight;
     updateDrawerSizes();
     if (drawerOpen === open && (!open || Math.abs(oldHeight - drawerOpenHeight) < 0.5)) { updatePanelChrome(); return; }
@@ -1129,9 +1157,25 @@
     clearTimeout(drawerCloseTimer);
     drawerOpen = open;
     drawerClosing = !open;
+    drawerAnimation?.cancel();
+    drawerAnimation = null;
     resetProjects();
     animateMapCamera(from, version);
     drawer.classList.toggle('is-open', open);
+    if (!reducedMotion.matches) {
+      // Share the map's full timing even when an in-progress motion reverses.
+      // CSS transitions shorten reversals, allowing the bar to overtake points.
+      const animation = drawer.animate([
+        { height: `${previousBar.height}px`, transform: `translateY(${previousBar.bottom - window.innerHeight}px)` },
+        { height: `${drawerOpenHeight}px`, transform: `translateY(${open ? 0 : drawerOpenHeight - drawerClosedHeight}px)` }
+      ], { duration: 600, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' });
+      drawerAnimation = animation;
+      animation.finished.then(() => {
+        if (drawerAnimation !== animation) return;
+        animation.cancel(); drawerAnimation = null;
+        finishDrawerClose();
+      }).catch(() => {});
+    }
     updatePanelChrome();
     updateProjectInfo();
     if (!open) {
@@ -1150,6 +1194,8 @@
   });
   window.addEventListener('resize', () => {
     ++drawerVersion;
+    drawerAnimation?.cancel();
+    drawerAnimation = null;
     stopNavigation();
     mapView = new DOMMatrix();
     stopMapAnimation();
@@ -1157,6 +1203,7 @@
     updateDrawerSizes();
     cancelAnimationFrame(resizeFrame);
     resizeFrame = requestAnimationFrame(render);
+    updatePanelChrome();
     updateLanguageUnderline();
   });
 
