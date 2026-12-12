@@ -30,15 +30,15 @@ sm=gaussian_filter(h,.65); dy,dx=np.gradient(sm)
 meters=world/n/256*math.cos(math.radians(25.5)); slope=np.hypot(dx,dy)/meters
 shade=(-dx*.68-dy*.55+meters*.55)/np.sqrt(dx*dx+dy*dy+meters*meters*.55**2)
 shade=np.clip(shade,-.5,1)
-yy,xx=np.indices(h.shape); rng=np.random.default_rng(1234);grain=rng.random(h.shape)
-macro=gaussian_filter(rng.normal(size=h.shape).astype(np.float32),45);macro/=max(macro.std(),.00001)
+rng=np.random.default_rng(1234);grain=rng.random(h.shape)
 relief=np.clip(slope*2.6,0,1); ridge=np.clip((sm-gaussian_filter(sm,8))/65,-1,1)
 contour=(.5+.5*np.cos(sm*2*np.pi/85))**16
-# Distribute broad pigment fields across the region, independently of altitude.
-# Equal-area phase mapping gives the flat valleys as much hue variety as ridges.
-field=.22*np.sin(xx/160+yy/190)+.20*np.cos(yy/130-xx/200)+macro*.10+sm/16000
-quantiles=np.percentile(field,np.linspace(0,100,257))
-phase=np.interp(field,quantiles,np.linspace(0,1,257))
+# Pigment boundaries follow local elevation, slope and hillside orientation.
+# Equalizing the terrain-derived phase balances hues without screen-space patches.
+aspect=np.arctan2(dy,dx)/(2*np.pi)*np.clip(slope*4,0,1)
+phase=np.mod(sm/780+aspect*.20+ridge*.035,1)
+quantiles=np.percentile(phase,np.linspace(0,100,257))
+phase=np.interp(phase,quantiles,np.linspace(0,1,257))
 stops=np.array([0,.16,.30,.45,.60,.80,.90,1],np.float32)
 palette=np.array([[26,220,225],[26,220,225],[161,73,240],[246,65,181],
                   [246,65,181],[26,220,225],[53,96,244],[26,220,225]],np.float32)
