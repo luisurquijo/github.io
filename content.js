@@ -47,222 +47,6 @@ window.portfolioContent = {
           }
         },
         {
-          "src": "./assets/projects/parte-aguas-topographic-model.webp",
-          "width": 852,
-          "height": 680,
-          "caption": {
-            "en": "Topographic model",
-            "es": "Maqueta topográfica"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-site-model.webp",
-          "width": 382,
-          "height": 238,
-          "caption": {
-            "en": "Site model",
-            "es": "Maqueta de sitio"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-users.webp",
-          "width": 2100,
-          "height": 788,
-          "caption": {
-            "en": "Three generations: users and activities",
-            "es": "Tres generaciones: usuarios y actividades"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-concept.webp",
-          "width": 1252,
-          "height": 824,
-          "caption": {
-            "en": "Site, ridge and independent pavilions",
-            "es": "Sitio, cresta y pabellones independientes"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-pavilion-relations.webp",
-          "width": 2368,
-          "height": 816,
-          "caption": {
-            "en": "Pavilion relationships",
-            "es": "Relaciones entre pabellones"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-landscape-cycle.webp",
-          "width": 1124,
-          "height": 816,
-          "caption": {
-            "en": "Landscape and ecological exchanges",
-            "es": "Paisaje e intercambios ecológicos"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-site-axonometric.webp",
-          "width": 2384,
-          "height": 1404,
-          "caption": {
-            "en": "Pavilions and topography",
-            "es": "Pabellones y topografía"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-structure.webp",
-          "width": 908,
-          "height": 1100,
-          "caption": {
-            "en": "Inclined structural frames",
-            "es": "Marcos estructurales inclinados"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-oblique-plan.webp",
-          "width": 2601,
-          "height": 1230,
-          "caption": {
-            "en": "General oblique plan",
-            "es": "Planta oblicua general"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-son-pavilion.webp",
-          "width": 708,
-          "height": 2100,
-          "caption": {
-            "en": "Private pavilion: son",
-            "es": "Pabellón privado: hijo"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-parents-pavilion.webp",
-          "width": 680,
-          "height": 2100,
-          "caption": {
-            "en": "Private pavilion: parents",
-            "es": "Pabellón privado: padres"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-grandparents-pavilion.webp",
-          "width": 680,
-          "height": 2100,
-          "caption": {
-            "en": "Private pavilion: grandparents",
-            "es": "Pabellón privado: abuelos"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-semipublic-pavilion.webp",
-          "width": 676,
-          "height": 1396,
-          "caption": {
-            "en": "Semipublic pavilion",
-            "es": "Pabellón semipúblico"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-semiprivate-pavilion.webp",
-          "width": 676,
-          "height": 1396,
-          "caption": {
-            "en": "Semiprivate pavilion",
-            "es": "Pabellón semiprivado"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-physical-model-01.webp",
-          "width": 395,
-          "height": 535,
-          "caption": {
-            "en": "Physical model — 01",
-            "es": "Maqueta — 01"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-physical-model-02.webp",
-          "width": 481,
-          "height": 288,
-          "caption": {
-            "en": "Physical model — 02",
-            "es": "Maqueta — 02"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-physical-model-03.webp",
-          "width": 395,
-          "height": 535,
-          "caption": {
-            "en": "Physical model — 03",
-            "es": "Maqueta — 03"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-physical-model-04.webp",
-          "width": 481,
-          "height": 286,
-          "caption": {
-            "en": "Physical model — 04",
-            "es": "Maqueta — 04"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-physical-model-05.webp",
-          "width": 542,
-          "height": 275,
-          "caption": {
-            "en": "Physical model — 05",
-            "es": "Maqueta — 05"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-physical-model-06.webp",
-          "width": 336,
-          "height": 532,
-          "caption": {
-            "en": "Physical model — 06",
-            "es": "Maqueta — 06"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-physical-model-07.webp",
-          "width": 382,
-          "height": 535,
-          "caption": {
-            "en": "Physical model — 07",
-            "es": "Maqueta — 07"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-physical-model-08.webp",
-          "width": 530,
-          "height": 349,
-          "caption": {
-            "en": "Physical model — 08",
-            "es": "Maqueta — 08"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-physical-model-09.webp",
-          "width": 530,
-          "height": 349,
-          "caption": {
-            "en": "Physical model — 09",
-            "es": "Maqueta — 09"
-          }
-        },
-        {
-          "src": "./assets/projects/parte-aguas-physical-model-10.webp",
-          "width": 395,
-          "height": 535,
-          "caption": {
-            "en": "Physical model — 10",
-            "es": "Maqueta — 10"
-          }
-        },
-        {
           "src": "./assets/projects/parte-aguas-exterior-pavilion.webp",
           "width": 592,
           "height": 386,
@@ -287,6 +71,42 @@ window.portfolioContent = {
           "caption": {
             "en": "Interior, light and shadow",
             "es": "Interior, luz y sombra"
+          }
+        },
+        {
+          "src": "./assets/projects/parte-aguas-structure-23.webp",
+          "width": 2478,
+          "height": 3001,
+          "caption": {
+            "en": "Inclined structural frames",
+            "es": "Marcos estructurales inclinados"
+          }
+        },
+        {
+          "src": "./assets/projects/parte-aguas-layout-24-25.webp",
+          "width": 3001,
+          "height": 1675,
+          "caption": {
+            "en": "Pavilions and continuous walkway",
+            "es": "Pabellones y recorrido continuo"
+          }
+        },
+        {
+          "src": "./assets/projects/parte-aguas-oblique-plan.webp",
+          "width": 2601,
+          "height": 1230,
+          "caption": {
+            "en": "General oblique plan",
+            "es": "Planta oblicua general"
+          }
+        },
+        {
+          "src": "./assets/projects/parte-aguas-layout-28-29.webp",
+          "width": 3001,
+          "height": 1675,
+          "caption": {
+            "en": "Pavilion plans and sections",
+            "es": "Plantas y cortes de los pabellones"
           }
         }
       ]
@@ -322,39 +142,21 @@ window.portfolioContent = {
           }
         },
         {
-          "src": "./assets/projects/centro-cultural-spatial-study.webp",
-          "width": 964,
-          "height": 1248,
+          "src": "./assets/projects/centro-cultural-interior.webp",
+          "width": 628,
+          "height": 436,
           "caption": {
-            "en": "Spatial study",
-            "es": "Estudio espacial"
+            "en": "Interior view",
+            "es": "Vista interior"
           }
         },
         {
-          "src": "./assets/projects/centro-cultural-site-context.webp",
-          "width": 1120,
-          "height": 716,
+          "src": "./assets/projects/centro-cultural-exterior.webp",
+          "width": 937,
+          "height": 635,
           "caption": {
-            "en": "Site and surrounding gardens",
-            "es": "Sitio y jardines del entorno"
-          }
-        },
-        {
-          "src": "./assets/projects/centro-cultural-open-space.webp",
-          "width": 1104,
-          "height": 680,
-          "caption": {
-            "en": "Open space and structural grid",
-            "es": "Espacio abierto y retícula estructural"
-          }
-        },
-        {
-          "src": "./assets/projects/centro-cultural-organization.webp",
-          "width": 1100,
-          "height": 672,
-          "caption": {
-            "en": "Program organization",
-            "es": "Organización del programa"
+            "en": "Exterior view",
+            "es": "Vista exterior"
           }
         },
         {
@@ -383,60 +185,6 @@ window.portfolioContent = {
             "en": "Section B–B′",
             "es": "Corte B–B′"
           }
-        },
-        {
-          "src": "./assets/projects/centro-cultural-facade-section.webp",
-          "width": 608,
-          "height": 1800,
-          "caption": {
-            "en": "Façade detail",
-            "es": "Detalle de fachada"
-          }
-        },
-        {
-          "src": "./assets/projects/centro-cultural-model-structure.webp",
-          "width": 336,
-          "height": 532,
-          "caption": {
-            "en": "Physical model: structure",
-            "es": "Maqueta: estructura"
-          }
-        },
-        {
-          "src": "./assets/projects/centro-cultural-model-complex.webp",
-          "width": 336,
-          "height": 532,
-          "caption": {
-            "en": "Physical model: the complex",
-            "es": "Maqueta: conjunto"
-          }
-        },
-        {
-          "src": "./assets/projects/centro-cultural-exterior.webp",
-          "width": 937,
-          "height": 635,
-          "caption": {
-            "en": "Exterior view",
-            "es": "Vista exterior"
-          }
-        },
-        {
-          "src": "./assets/projects/centro-cultural-interior.webp",
-          "width": 628,
-          "height": 436,
-          "caption": {
-            "en": "Interior view",
-            "es": "Vista interior"
-          }
-        },
-        {
-          "src": "./assets/projects/centro-cultural-courtyard.webp",
-          "width": 641,
-          "height": 436,
-          "caption": {
-            "en": "Courtyard",
-            "es": "Patio"
-          }
         }
       ]
     },
@@ -462,33 +210,6 @@ window.portfolioContent = {
           "caption": {
             "en": "Shared courtyard",
             "es": "Patio compartido"
-          }
-        },
-        {
-          "src": "./assets/projects/rio-amazonas-ground-floor.webp",
-          "width": 2232,
-          "height": 2244,
-          "caption": {
-            "en": "Ground floor",
-            "es": "Planta baja"
-          }
-        },
-        {
-          "src": "./assets/projects/rio-amazonas-typical-floor.webp",
-          "width": 2232,
-          "height": 2244,
-          "caption": {
-            "en": "Typical floor",
-            "es": "Planta tipo"
-          }
-        },
-        {
-          "src": "./assets/projects/rio-amazonas-section.webp",
-          "width": 2601,
-          "height": 1384,
-          "caption": {
-            "en": "Section",
-            "es": "Corte"
           }
         },
         {
@@ -557,7 +278,8 @@ window.portfolioContent = {
       "experience": {
         "title": "Arq. Rolando Girodengo",
         "period": "June 2026 — present",
-        "text": "Architectural intern. Architectural design and representation."
+        "text": "Architectural design and representation.",
+        "role": "Intern"
       }
     },
     "es": {
@@ -586,7 +308,8 @@ window.portfolioContent = {
       "experience": {
         "title": "Arq. Rolando Girodengo",
         "period": "Junio 2026 — presente",
-        "text": "Practicante de arquitectura. Diseño arquitectónico y representación."
+        "text": "Diseño arquitectónico y representación.",
+        "role": "Practicante"
       }
     }
   },
@@ -598,7 +321,7 @@ window.portfolioContent = {
       "closeMenu": "Close menu and return to map",
       "map": "map",
       "projects": "project index",
-      "projectsShort": "projects",
+      "projectsShort": "project index",
       "about": "about",
       "contact": "contact",
       "selected": "selected projects",
@@ -632,8 +355,8 @@ window.portfolioContent = {
       "openMenu": "Abrir menú",
       "closeMenu": "Cerrar menú y volver al mapa",
       "map": "mapa",
-      "projects": "lista de proyectos",
-      "projectsShort": "proyectos",
+      "projects": "índice de proyectos",
+      "projectsShort": "índice de proyectos",
       "about": "acerca de",
       "contact": "contacto",
       "selected": "proyectos seleccionados",

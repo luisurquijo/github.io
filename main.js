@@ -25,6 +25,7 @@
   const portfolio = window.portfolioContent;
   for (const item of projects) Object.assign(item, portfolio.projects[item.id]);
   const menuToggle = document.getElementById('menu-toggle');
+  const panelHeading = document.getElementById('panel-heading');
   const drawerContent = document.getElementById('drawer-content');
   const panelNavigation = document.getElementById('panel-navigation');
   const panelBody = document.getElementById('panel-body');
@@ -35,12 +36,11 @@
   const viewerPrevious = document.getElementById('viewer-previous');
   const viewerNext = document.getElementById('viewer-next');
   const viewerCount = document.getElementById('viewer-count');
-  const galleryPositions = new Map();
+  const galleryScrolls = new Map();
   let activeGallery = null;
   let activeImage = null;
   let panelMode = 'menu';
   let selectedProject = null;
-  let lastPreviewProject = null;
   let projectFrame = 0;
   let pinnedProject = null;
   let tapOrigin = null;
@@ -282,54 +282,22 @@
     return [pointer[0] + dx * factor, pointer[1] + dy * factor];
   }
 
-  function drawLens() {
-    if (!screenRoads.length || !pointer) return;
-    const radius = parseFloat(getComputedStyle(root).getPropertyValue('--lens-radius'));
-    const ratio = mapPixelRatio;
-    const padding = 24;
-    const patchRadius = radius + padding;
-    const size = Math.ceil(patchRadius * ratio * 2);
-    const [centerX, centerY] = pointer;
-    const left = Math.floor((centerX - patchRadius) * ratio) / ratio;
-    const top = Math.floor((centerY - patchRadius) * ratio) / ratio;
-    if (lens.width !== size || lens.height !== size) {
-      lens.width = lens.height = size;
-    }
-    const context = lens.getContext('2d');
+  function traceStreet(path, road, radius) {
+    const [centerX, centerY] = pointer || [0, 0];
     const radiusSquared = radius * radius;
-    const candidates = new Set();
-    for (let row = Math.floor((centerY - patchRadius) / gridSize); row <= Math.floor((centerY + patchRadius) / gridSize); row++) {
-      for (let column = Math.floor((centerX - patchRadius) / gridSize); column <= Math.floor((centerX + patchRadius) / gridSize); column++) {
-        for (const id of roadGrid.get(`${column},${row}`) || []) candidates.add(id);
-      }
-    }
     const warp = (x, y) => warpMapPoint(x, y, radius);
-    context.setTransform(ratio, 0, 0, ratio, -left * ratio, -top * ratio);
-    context.clearRect(left, top, size / ratio, size / ratio);
-    context.save();
-    context.globalCompositeOperation = 'source-over';
-    context.fillStyle = 'rgb(20, 20, 20)';
-    context.fillRect(left, top, size / ratio, size / ratio);
-    context.lineCap = 'round';
-    context.lineJoin = 'round';
-    context.lineWidth = 0.10;
-
-    // Redraw the original street geometry at the lens's native resolution.
-    // Subdivide only the part of each segment inside the distortion.
-    const paths = new Map();
-    for (const id of candidates) {
-      const road = screenRoads[id];
-      if (road.maxX < left || road.minX > left + size / ratio ||
-          road.maxY < top || road.minY > top + size / ratio) continue;
-      if (!paths.has(road.batch)) paths.set(road.batch, { group: road.group, path: new Path2D() });
-      const path = paths.get(road.batch).path;
-      const points = road.points;
+    if (!pointer || !distortionStrength) {
+      path.moveTo(road.points[0], road.points[1]);
+      for (let i = 2; i < road.points.length; i += 2) path.lineTo(road.points[i], road.points[i + 1]);
+      return;
+    }
+    const points = road.points;
       const boxX = Math.max(road.minX - centerX, 0, centerX - road.maxX);
       const boxY = Math.max(road.minY - centerY, 0, centerY - road.maxY);
       if (boxX * boxX + boxY * boxY >= radiusSquared) {
         path.moveTo(points[0], points[1]);
         for (let i = 2; i < points.length; i += 2) path.lineTo(points[i], points[i + 1]);
-        continue;
+        return;
       }
       path.moveTo(...warp(points[0], points[1]));
       for (let i = 2; i < points.length; i += 2) {
@@ -360,6 +328,48 @@
         }
         if (exit < 1) path.lineTo(bx, by);
       }
+  }
+
+  function drawLens() {
+    if (!screenRoads.length || !pointer) return;
+    const radius = parseFloat(getComputedStyle(root).getPropertyValue('--lens-radius'));
+    const ratio = mapPixelRatio;
+    const padding = 24;
+    const patchRadius = radius + padding;
+    const size = Math.ceil(patchRadius * ratio * 2);
+    const [centerX, centerY] = pointer;
+    const left = Math.floor((centerX - patchRadius) * ratio) / ratio;
+    const top = Math.floor((centerY - patchRadius) * ratio) / ratio;
+    if (lens.width !== size || lens.height !== size) {
+      lens.width = lens.height = size;
+    }
+    const context = lens.getContext('2d');
+    const candidates = new Set();
+    for (let row = Math.floor((centerY - patchRadius) / gridSize); row <= Math.floor((centerY + patchRadius) / gridSize); row++) {
+      for (let column = Math.floor((centerX - patchRadius) / gridSize); column <= Math.floor((centerX + patchRadius) / gridSize); column++) {
+        for (const id of roadGrid.get(`${column},${row}`) || []) candidates.add(id);
+      }
+    }
+    context.setTransform(ratio, 0, 0, ratio, -left * ratio, -top * ratio);
+    context.clearRect(left, top, size / ratio, size / ratio);
+    context.save();
+    context.globalCompositeOperation = 'source-over';
+    context.fillStyle = 'rgb(20, 20, 20)';
+    context.fillRect(left, top, size / ratio, size / ratio);
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.lineWidth = 0.10;
+
+    // Redraw the original street geometry at the lens's native resolution.
+    // Subdivide only the part of each segment inside the distortion.
+    const paths = new Map();
+    for (const id of candidates) {
+      const road = screenRoads[id];
+      if (road.maxX < left || road.minX > left + size / ratio ||
+          road.maxY < top || road.minY > top + size / ratio) continue;
+      if (!paths.has(road.batch)) paths.set(road.batch, { group: road.group, path: new Path2D() });
+      const path = paths.get(road.batch).path;
+      traceStreet(path, road, radius);
     }
     // Use the same paint batches and pixel density as the undistorted map.
     // The surrounding unchanged streets make the patch blend with no rim.
@@ -425,13 +435,14 @@
     }
   }
   function setDistortionTarget(target) {
-    if (!target) { pinnedProject = null; updateProjectInfo(); }
+    if (!target) pinnedProject = null;
     if (distortionTarget !== target) {
       distortionFrom = distortionStrength;
       distortionTarget = target;
       distortionStarted = performance.now();
       distortionDuration = target ? 380 : 320;
     }
+    if (!target) updateProjectInfo();
     if (!pointerFrame) pointerFrame = requestAnimationFrame(animateDistortion);
     scheduleProjects();
   }
@@ -498,11 +509,14 @@
 
   function updateProjectInfo() {
     const preview = projects.find(project => project.previewActive && !project.preview.hidden);
-    if (preview) lastPreviewProject = preview.id;
-    const item = !drawerOpen ? preview || (drawer.matches(':hover') && projects.find(project => project.id === lastPreviewProject)) : null;
+    const item = !drawerOpen && distortionTarget > 0 ? preview : null;
     for (const project of projects) project.preview?.classList.toggle('is-active', project === preview);
     info.hidden = !item;
-    if (!item) { delete info.dataset.project; return; }
+    if (!item) {
+      delete info.dataset.project; delete info.dataset.language;
+      infoTitle.replaceChildren(); infoCategory.replaceChildren(); info.removeAttribute('aria-label');
+      return;
+    }
     if (info.dataset.project === item.id && info.dataset.language === language) return;
     info.dataset.project = item.id; info.dataset.language = language;
     info.setAttribute('aria-label', `${panelText().viewProject}: ${item.title}`);
@@ -514,19 +528,46 @@
     if (!projectFrame) projectFrame = requestAnimationFrame(drawProjects);
   }
 
-  function paintInvertedMap(canvas, left, top) {
+  function paintInvertedMap(canvas, left, top, contrast) {
     const ratio = mapPixelRatio;
     const size = Math.round(pointSize * ratio);
     if (canvas.width !== size || canvas.height !== size) canvas.width = canvas.height = size;
     canvas.style.width = canvas.style.height = `${pointSize}px`;
-    const context = canvas.getContext('2d', { alpha: false });
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    context.setTransform(ratio, 0, 0, ratio, -left * ratio, -top * ratio);
     context.fillStyle = '#141414';
-    context.fillRect(0, 0, pointSize, pointSize);
-    context.drawImage(base, (left + (mapPadding?.left || 0)) * ratio, (top + (mapPadding?.top || 0)) * ratio, pointSize * ratio, pointSize * ratio, 0, 0, pointSize, pointSize);
-    if (lensPatch && map.classList.contains('is-magnifying')) {
-      context.drawImage(lens, lensPatch.left - left, lensPatch.top - top, lensPatch.span, lensPatch.span);
+    context.fillRect(left, top, pointSize, pointSize);
+    context.lineWidth = 0.10; context.lineCap = 'round'; context.lineJoin = 'round';
+    const radius = parseFloat(getComputedStyle(root).getPropertyValue('--lens-radius'));
+    // The radial deformation displaces geometry by at most 0.143 * radius.
+    const margin = pointer && distortionStrength ? radius * 0.15 + 1 : 1;
+    const query = { left: left - margin, top: top - margin,
+      right: left + pointSize + margin, bottom: top + pointSize + margin };
+    const candidates = new Set(), paths = new Map();
+    for (let row = Math.floor(query.top / gridSize); row <= Math.floor(query.bottom / gridSize); row++) {
+      for (let column = Math.floor(query.left / gridSize); column <= Math.floor(query.right / gridSize); column++) {
+        for (const id of roadGrid.get(`${column},${row}`) || []) candidates.add(id);
+      }
     }
+    for (const id of candidates) {
+      const road = screenRoads[id];
+      if (road.maxX < query.left || road.minX > query.right || road.maxY < query.top || road.minY > query.bottom) continue;
+      if (!paths.has(road.batch)) paths.set(road.batch, { group: road.group, path: new Path2D() });
+      traceStreet(paths.get(road.batch).path, road, radius);
+    }
+    for (const [, batch] of [...paths.entries()].sort((a, b) => a[0] - b[0])) {
+      context.strokeStyle = roadShades[batch.group]; context.stroke(batch.path);
+    }
+    // Bake the inversion into these small textures. A persistent circle no
+    // longer depends on a filtered canvas being composited during transforms.
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    const brightness = (0.5 + 0.5 / contrast) / (1 - 20 / 255);
+    const gain = brightness * contrast, bias = 127.5 * (1 - contrast);
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      for (let channel = 0; channel < 3; channel++) pixels.data[i + channel] = (255 - pixels.data[i + channel]) * gain + bias;
+      pixels.data[i + 3] = 255;
+    }
+    context.putImageData(pixels, 0, 0);
   }
 
   function previewRandom(id) {
@@ -592,15 +633,13 @@
       item.position = [x, y];
       item.element.hidden = false;
       item.element.style.transform = `translate(${x}px, ${y}px)`;
-      paintInvertedMap(item.surface, x - pointSize / 2, y - pointSize / 2);
       const distance = pointer ? Math.hypot(item.screen[0] - pointer[0], item.screen[1] - pointer[1]) : Infinity;
       const selected = drawerOpen && panelMode === 'project' && selectedProject === item.id;
       const intensity = selected ? 1 : smoothStep(1 - distance / radius) * distortionStrength;
       // Increase street contrast only inside this marker as it enters the
       // fisheye. Anchor the white background so screen blending colors lines only.
       const contrast = 1.2 + 2.0 * intensity;
-      const brightness = (0.5 + 0.5 / contrast) / (1 - 20 / 255);
-      item.surface.style.filter = `invert(1) brightness(${brightness}) contrast(${contrast})`;
+      paintInvertedMap(item.surface, x - pointSize / 2, y - pointSize / 2, contrast);
       item.color.style.opacity = String(intensity);
       const active = pointerKind === 'touch' || pointerKind === 'pen'
         ? pinnedProject === item.id : pinnedProject ? pinnedProject === item.id : nearest?.item === item;
@@ -689,9 +728,8 @@
     drawerClosedHeight = 56 + safeBottom;
     const headerBottom = document.querySelector('.site-header').getBoundingClientRect().bottom;
     const mapMinimum = Math.min(height - drawerClosedHeight, Math.max(120, headerBottom + 90));
-    const reading = panelMode === 'project' || panelMode === 'about';
-    const preferred = height * (reading ? (mobile ? 0.66 : 0.5) : (mobile ? 0.56 : panelMode === 'contact' ? 0.4 : 0.38));
-    const minimum = reading ? (mobile ? 340 : 300) : panelMode === 'contact' ? 360 : (mobile ? 300 : 220);
+    const preferred = height * (mobile ? 0.66 : 0.60);
+    const minimum = mobile ? 340 : 360;
     drawerOpenHeight = Math.max(drawerClosedHeight, Math.min(height - mapMinimum, Math.max(minimum, preferred)));
     root.style.setProperty('--drawer-closed-height', `${drawerClosedHeight}px`);
     root.style.setProperty('--drawer-open-height', `${drawerOpenHeight}px`);
@@ -784,34 +822,19 @@
     const media = element('section', 'project-media');
     media.setAttribute('aria-label', panelText().gallery);
     const gallery = element('div', 'project-gallery');
-    const button = element('button', 'gallery-open'); button.type = 'button';
-    const img = element('img'); img.decoding = 'async'; img.loading = 'lazy'; img.draggable = false;
-    button.append(img); gallery.append(button);
-    const controls = element('div', 'image-controls');
-    const previous = element('button', 'text-button image-previous'); previous.type = 'button'; setLinkText(previous, '←');
-    const next = element('button', 'text-button image-next'); next.type = 'button'; setLinkText(next, '→');
-    const count = element('output', 'image-count'); count.setAttribute('aria-live', 'polite');
-    controls.append(previous, count, next); media.append(gallery, controls);
-    let index = Math.min(galleryPositions.get(item.id) || 0, item.images.length - 1);
-    const update = value => {
-      index = Math.max(0, Math.min(item.images.length - 1, value));
-      galleryPositions.set(item.id, index);
-      const image = item.images[index];
-      img.src = image.src; img.alt = imageLabel(item, index);
-      img.width = image.width; img.height = image.height;
+    const buttons = item.images.map((image, index) => {
+      const button = element('button', 'gallery-open'); button.type = 'button';
+      button.style.aspectRatio = `${image.width} / ${image.height}`;
       button.setAttribute('aria-label', `${panelText().viewImage}: ${imageLabel(item, index)}. ${imagePosition(index, item.images.length)}`);
-      imageControls(previous, next, count, index, item.images.length);
-    };
-    previous.addEventListener('click', () => update(index - 1));
-    next.addEventListener('click', () => update(index + 1));
-    media.addEventListener('keydown', event => {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      event.preventDefault(); update(index + (event.key === 'ArrowRight' ? 1 : -1));
+      const img = element('img'); img.src = image.src; img.alt = imageLabel(item, index);
+      img.width = image.width; img.height = image.height; img.decoding = 'async'; img.loading = 'lazy'; img.draggable = false;
+      button.append(img); button.addEventListener('click', () => openImage(item, index));
+      gallery.append(button); return button;
     });
-    const isSwipe = bindImageSwipe(button, offset => update(index + offset));
-    button.addEventListener('click', () => { if (!isSwipe()) openImage(item, index); });
-    activeGallery = { id: item.id, update };
-    update(index);
+    media.append(gallery);
+    activeGallery = { id: item.id, update(index) {
+      buttons[index]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    } };
     return media;
   }
 
@@ -830,8 +853,12 @@
     drawerContent.setAttribute('aria-hidden', String(!drawerOpen));
     panelNavigation.setAttribute('aria-label', text.navigation);
     const sectionLabel = panelMode === 'project' ? projects.find(item => item.id === selectedProject)?.title :
-      panelMode === 'menu' ? text.selected : text[panelMode];
+      panelMode === 'menu' ? text.menu : text[panelMode];
     drawer.setAttribute('aria-label', sectionLabel || text.menu);
+    drawer.dataset.panel = panelMode;
+    panelHeading.textContent = sectionLabel || text.menu;
+    panelHeading.hidden = !drawerOpen;
+    panelBody.hidden = panelMode === 'menu';
     menuToggle.setAttribute('aria-label', drawerOpen ? text.closeMenu : text.openMenu);
     for (const link of panelNavigation.querySelectorAll('[data-section]')) {
       const section = link.dataset.section;
@@ -845,22 +872,13 @@
   }
 
   function renderPanel() {
+    if (panelBody.dataset.project && !panelBody.hidden) galleryScrolls.set(panelBody.dataset.project, panelBody.scrollLeft);
+    delete panelBody.dataset.project;
+    panelBody.classList.toggle('panel-body--project', panelMode === 'project');
     activeGallery = null;
     const text = panelText();
     const content = element('div', `panel-page panel-page--${panelMode}`);
-    if (panelMode === 'menu') {
-      content.append(element('h2', 'panel-heading', text.selected));
-      const cards = element('div', 'project-cards');
-      projects.forEach((item, index) => {
-        const link = projectLink(item, 'project-card');
-        const img = element('img'); img.src = item.image; img.alt = '';
-        const caption = element('span', 'card-caption');
-        caption.append(linkedText(String(index + 1).padStart(2, '0'), 'card-number'), linkedText(item.title, 'card-title'));
-        link.append(img, caption); cards.append(link);
-      });
-      content.append(cards);
-    } else if (panelMode === 'projects') {
-      content.append(element('h2', 'panel-heading sr-only', text.projects));
+    if (panelMode === 'projects') {
       const list = element('ol', 'project-index');
       projects.forEach((item, index) => {
         const row = element('li');
@@ -871,7 +889,6 @@
       content.append(list);
     } else if (panelMode === 'about') {
       const about = portfolio.about[language];
-      content.append(element('h2', 'panel-heading', text.about));
       const intro = element('div', 'about-intro');
       for (const paragraph of about.intro) intro.append(element('p', '', paragraph));
       const profile = element('div', 'about-profile');
@@ -880,10 +897,9 @@
         const row = element('div'); row.append(element('dt', '', fact.label), element('dd', '', fact.value)); facts.append(row);
       }
       const experience = element('div', 'about-experience');
-      experience.append(element('h3', 'subsection-heading', text.experience), element('p', 'experience-title', about.experience.title), element('p', 'experience-period', about.experience.period), element('p', '', about.experience.text));
+      experience.append(element('h3', 'subsection-heading', text.experience), element('p', 'experience-role', about.experience.role), element('p', 'experience-title', about.experience.title), element('p', 'experience-period', about.experience.period), element('p', '', about.experience.text));
       profile.append(facts, experience); content.append(intro, profile);
     } else if (panelMode === 'contact') {
-      content.append(element('h2', 'panel-heading', text.contact));
       const links = element('dl', 'contact-links');
       for (const [key, value, href] of [['email', portfolio.contact.email, `mailto:${portfolio.contact.email}`], ['phone', portfolio.contact.phone, `tel:+${portfolio.contact.phone.replace(/\D/g, '')}`], ['instagram', `@${portfolio.contact.instagram}`, `https://www.instagram.com/${portfolio.contact.instagram}/`]]) {
         const row = element('div'); const dd = element('dd'); const link = element('a'); setLinkText(link, value); link.href = href;
@@ -894,7 +910,10 @@
     } else if (panelMode === 'project') {
       const item = projects.find(projectItem => projectItem.id === selectedProject) || projects[0];
       const details = element('div', 'project-details');
-      details.append(element('h2', 'panel-heading', item.title), element('p', 'detail-category', item.category[language]), element('p', 'detail-location', projectLocation(item)), element('p', 'detail-coordinates', item.coordinates));
+      details.tabIndex = 0;
+      details.setAttribute('aria-label', item.title);
+      panelBody.dataset.project = item.id;
+      details.append(element('p', 'detail-category', item.category[language]), element('p', 'detail-location', projectLocation(item)), element('p', 'detail-coordinates', item.coordinates));
       const facts = element('dl', 'project-facts');
       for (const [label, value] of [['year', item.year], ['area', `${item.area.toLocaleString(language === 'es' ? 'es-MX' : 'en-US')} m²`]]) {
         const row = element('div'); row.append(element('dt', '', text[label]), element('dd', '', String(value))); facts.append(row);
@@ -910,11 +929,10 @@
       details.append(projectNav);
       content.append(details, renderGallery(item));
     }
-    const heading = content.querySelector('h2');
-    if (heading) heading.id = 'panel-heading';
     panelBody.replaceChildren(content);
-    panelBody.scrollTop = 0;
     updatePanelChrome();
+    panelBody.scrollTop = 0;
+    panelBody.scrollLeft = panelBody.dataset.project ? galleryScrolls.get(panelBody.dataset.project) || 0 : 0;
   }
 
   function panelHash(mode, id) { return mode === 'project' ? `#project/${id}` : mode === 'menu' ? '#menu' : `#${mode}`; }
@@ -937,9 +955,10 @@
       updatePanelChrome(); updateProjectInfo(); if (restoreFocus) menuToggle.focus({ preventScroll: true }); return;
     }
     panelMode = mode;
-    if (id) { selectedProject = id; lastPreviewProject = id; }
+    if (id) selectedProject = id;
     resetProjects();
-    renderPanel(); setDrawer(true); updateProjectInfo(); updatePanelChrome(); panelBody.focus({ preventScroll: true });
+    renderPanel(); setDrawer(true); updateProjectInfo(); updatePanelChrome();
+    (mode === 'menu' ? panelNavigation.querySelector('a') : panelBody).focus({ preventScroll: true });
   }
 
   function routeFromLocation() {
@@ -966,7 +985,6 @@
     viewerImage.alt = imageLabel(item, index);
     viewerCaption.textContent = `${item.title}: ${imageLabel(item, index)}`;
     activeImage = { item, index };
-    galleryPositions.set(item.id, index);
     if (activeGallery?.id === item.id) activeGallery.update(index);
     imageControls(viewerPrevious, viewerNext, viewerCount, index, item.images.length);
     if (!viewer.open) { viewer.showModal(); viewerClose.focus(); }
@@ -996,8 +1014,8 @@
       showPanel(drawerOpen ? 'map' : 'menu');
     });
     info.addEventListener('click', () => {
-      const id = info.dataset.project || lastPreviewProject;
-      if (id) showPanel('project', id);
+      const id = info.dataset.project;
+      if (id && !info.hidden) showPanel('project', id);
     });
     drawer.addEventListener('click', event => {
       const link = event.target.closest('a[data-section], a[data-project-link]');
@@ -1007,6 +1025,21 @@
       else showPanel(link.dataset.section);
     });
     document.querySelector('.site-header a').addEventListener('click', event => { event.preventDefault(); showPanel('map'); });
+    panelBody.addEventListener('scroll', () => {
+      if (panelBody.dataset.project) galleryScrolls.set(panelBody.dataset.project, panelBody.scrollLeft);
+    }, { passive: true });
+    panelBody.addEventListener('wheel', event => {
+      if (panelMode !== 'project' || event.ctrlKey || event.target.closest('.project-details')) return;
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? panelBody.clientWidth : 1;
+      panelBody.scrollLeft += event.deltaY * unit;
+    }, { passive: false });
+    panelBody.addEventListener('keydown', event => {
+      if (panelMode !== 'project' || event.target.closest('.project-details')) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault(); panelBody.scrollLeft += (event.key === 'ArrowRight' ? 1 : -1) * panelBody.clientWidth * 0.65;
+    });
     viewerClose.addEventListener('click', closeImage);
     viewerPrevious.addEventListener('click', () => changeViewerImage(-1));
     viewerNext.addEventListener('click', () => changeViewerImage(1));
