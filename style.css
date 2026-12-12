@@ -210,12 +210,12 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--title-font); font-weight: 400; }
 .bottom-drawer:not(.is-open):not(.is-closing) .language-switch::before { opacity: 1; }
 .bottom-drawer:not(.is-open):not(.is-closing) .menu-toggle { margin-left: 12px; }
 .bottom-drawer:not(.is-open):not(.is-closing) .language-switch { margin-right: 10px; }
-.bottom-drawer:not(.is-open):not(.is-closing) .project-info { justify-self: start; width: max-content; max-width: 100%; min-height: 36px; padding: 5px 12px; background: var(--foreground); border-radius: 4px; }
+.bottom-drawer:not(.is-open):not(.is-closing) .project-info { justify-self: start; width: max-content; max-width: 100%; min-height: 36px; padding: 5px 16px; background: var(--foreground); border-radius: 999px; }
 .bottom-drawer:not(.is-open):not(.is-closing) .project-title { font-size: 12px; }
 .bottom-drawer:not(.is-open):not(.is-closing) .project-category { font-size: 9px; margin-top: 1px; }
 .map-credit { text-shadow: 0 1px 3px #141414; }
 @media (max-width: 600px) {
-  .bottom-drawer:not(.is-open):not(.is-closing) .project-info { padding: 5px 8px; }
+  .bottom-drawer:not(.is-open):not(.is-closing) .project-info { padding: 5px 12px; }
   .bottom-drawer:not(.is-open):not(.is-closing) .project-title { font-size: 10px; }
   .bottom-drawer:not(.is-open):not(.is-closing) .project-category { font-size: 8px; }
 }
