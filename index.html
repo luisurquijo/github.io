@@ -11,18 +11,15 @@
   <link rel="shortcut icon" href="/favicon.ico">
   <link rel="preconnect" href="https://use.typekit.net" crossorigin>
   <link rel="stylesheet" href="https://use.typekit.net/jwq6bxx.css">
-  <link rel="stylesheet" href="./style.css?v=portfolio-panels-12">
-  <script src="./content.js?v=portfolio-panels-12" defer></script>
-  <script src="./main.js?v=portfolio-panels-12" defer></script>
+  <link rel="stylesheet" href="./style.css?v=portfolio-refinement-13">
+  <script src="./content.js?v=portfolio-refinement-13" defer></script>
+  <script src="./main.js?v=portfolio-refinement-13" defer></script>
 </head>
 <body>
   <header class="site-header">
-    <h1><a href="#map">luis urquijo elguezabal</a></h1>
+    <h1><a href="#map"><span class="link-text">luis urquijo elguezabal</span></a></h1>
   </header>
 
-  <nav id="language-switch" class="language-switch" aria-label="Language">
-    <button type="button" data-language="en" lang="en" aria-label="English" aria-pressed="true">en</button><span aria-hidden="true">/</span><button type="button" data-language="es" lang="es" aria-label="Spanish" aria-pressed="false">es</button>
-  </nav>
 
   <main id="map" aria-label="Street map from Monterrey to Montemorelos">
     <canvas id="street-map" aria-hidden="true"></canvas>
@@ -34,13 +31,15 @@
 
   <section id="bottom-drawer" class="bottom-drawer" aria-label="Project panel">
     <div class="drawer-toolbar">
-      <button id="menu-toggle" class="text-button menu-toggle" type="button" aria-controls="drawer-content" aria-expanded="false">menu</button>
+      <button id="menu-toggle" class="text-button menu-toggle" type="button" aria-controls="drawer-content" aria-expanded="false"><span class="link-text">menu</span></button>
       <span id="drawer-label" class="drawer-label" hidden></span>
       <button id="project-info" class="project-info text-button" type="button" aria-live="polite" hidden>
-        <span id="project-title" class="project-title"></span>
-        <span id="project-category" class="project-category"></span>
+        <span class="project-title"><span id="project-title" class="link-text"></span></span>
+        <span class="project-category"><span id="project-category" class="link-text"></span></span>
       </button>
-      <button id="panel-expand" class="text-button panel-expand" type="button" hidden>expand</button>
+      <nav id="language-switch" class="language-switch" aria-label="Language">
+    <button type="button" data-language="en" lang="en" aria-label="English" aria-pressed="true"><span class="link-text">en</span></button><span aria-hidden="true">/</span><button type="button" data-language="es" lang="es" aria-label="Spanish" aria-pressed="false"><span class="link-text">es</span></button>
+  </nav>
     </div>
     <div id="drawer-content" class="drawer-content" inert aria-hidden="true">
       <nav id="panel-navigation" class="panel-navigation" aria-label="Main navigation">
@@ -49,16 +48,12 @@
         <a href="#about" data-section="about">about</a>
         <a href="#contact" data-section="contact">contact</a>
       </nav>
-      <div id="panel-body" class="panel-body" tabindex="-1"></div>
+      <div id="panel-body" class="panel-body" tabindex="0"></div>
     </div>
-    <button id="drawer-toggle" class="drawer-toggle" type="button"
-      aria-expanded="false" aria-controls="bottom-drawer" aria-label="Open panel">
-      <span aria-hidden="true"></span>
-    </button>
     <footer class="map-credit">
-      <a id="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+      <a id="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"><span class="link-text">© OpenStreetMap contributors</span></a>
       <span aria-hidden="true"> / </span>
-      <a href="https://download.geofabrik.de/north-america/mexico.html" target="_blank" rel="noopener">Geofabrik</a>
+      <a href="https://download.geofabrik.de/north-america/mexico.html" target="_blank" rel="noopener"><span class="link-text">Geofabrik</span></a>
     </footer>
   </section>
   <dialog id="image-viewer" class="image-viewer" aria-label="Project image">

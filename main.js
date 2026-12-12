@@ -6,7 +6,6 @@
   const base = document.getElementById('street-map');
   const lens = document.getElementById('lens-map');
   const status = document.getElementById('map-status');
-  const toggle = document.getElementById('drawer-toggle');
   const drawer = document.getElementById('bottom-drawer');
   const info = document.getElementById('project-info');
   const infoTitle = document.getElementById('project-title');
@@ -30,7 +29,6 @@
   const drawerContent = document.getElementById('drawer-content');
   const panelNavigation = document.getElementById('panel-navigation');
   const panelBody = document.getElementById('panel-body');
-  const panelExpand = document.getElementById('panel-expand');
   const viewer = document.getElementById('image-viewer');
   const viewerImage = document.getElementById('viewer-image');
   const viewerCaption = document.getElementById('viewer-caption');
@@ -38,9 +36,10 @@
   let panelMode = 'menu';
   let selectedProject = null;
   let lastPreviewProject = null;
-  let drawerExpanded = false;
   let projectFrame = 0;
   let pinnedProject = null;
+  let tapOrigin = null;
+  let lastTouchActivation = null;
   let lensPatch = null;
   const messages = {
     en: {
@@ -78,8 +77,8 @@
   let drawerClosing = false;
   let drawerCloseTimer = 0;
   let drawerVersion = 0;
-  let drawerClosedHeight = 52;
-  let drawerOpenHeight = Math.max(52, window.innerHeight * 0.25);
+  let drawerClosedHeight = 56;
+  let drawerOpenHeight = Math.max(56, window.innerHeight * 0.38);
   let lastRenderKey = '';
   let renderedCamera = null;
   let mapPadding = null;
@@ -180,15 +179,15 @@
     lastRenderKey = key;
     mapPixelRatio = ratio;
     renderedCamera = targetMapCamera();
-    const screen = (x, y) => [renderedCamera.a * x + renderedCamera.c * y + renderedCamera.e,
-      renderedCamera.b * x + renderedCamera.d * y + renderedCamera.f];
+    const { a, b, c, d, e, f } = renderedCamera;
+    const screen = (x, y) => [a * x + c * y + e, b * x + d * y + f];
     for (const item of projects) item.screen = screen(...project(item.longitude, item.latitude));
     let nearest = Infinity;
     for (let i = 0; i < projects.length; i++) {
       for (let j = i + 1; j < projects.length; j++) nearest = Math.min(nearest,
         Math.hypot(projects[i].screen[0] - projects[j].screen[0], projects[i].screen[1] - projects[j].screen[1]));
     }
-    pointSize = Math.max(16, Math.min(32, nearest * 0.72));
+    pointSize = Math.max(8, Math.min(32, nearest * 0.64));
     root.style.setProperty('--point-size', `${pointSize}px`);
     const white = base.getContext('2d', { alpha: false });
     const canvasWidth = width + padding.left + padding.right;
@@ -380,15 +379,23 @@
     scheduleProjects();
   }
 
+  function projectAt(x, y) {
+    let nearest = null, distance = 22;
+    for (const item of projects) {
+      if (!item.position) continue;
+      const current = Math.hypot(item.position[0] - x, item.position[1] - y);
+      if (current < distance) { nearest = item; distance = current; }
+    }
+    return nearest;
+  }
+
   function updatePointer(event) {
     if (mapAnimating || navigationActive || touchPointers.size > 1) return;
     pointerKind = event.pointerType || 'mouse';
     if (event.pointerType === 'touch' && event.type === 'pointerdown') {
-      const nearest = projects.filter(item => item.position).map(item => ({ item,
-        distance: Math.hypot(item.position[0] - event.clientX, item.position[1] - event.clientY) }))
-        .sort((a, b) => a.distance - b.distance)[0];
-      pinnedProject = nearest && nearest.distance <= 22 ? (pinnedProject === nearest.item.id ? null : nearest.item.id) : null;
-      updateProjectInfo();
+      tapOrigin = [event.clientX, event.clientY];
+      const nearest = projectAt(event.clientX, event.clientY);
+      pinnedProject = nearest ? nearest.id : null;
     }
     pointer = [event.clientX, event.clientY];
     setDistortionTarget(1);
@@ -454,7 +461,14 @@
       control.type = 'button';
       control.setAttribute('aria-expanded', 'false');
       control.setAttribute('aria-controls', 'drawer-content');
-      control.addEventListener('click', () => showPanel('project', item.id));
+      control.addEventListener('click', event => {
+        if (event.detail === 0) { showPanel('project', item.id); return; }
+        if (event.pointerType === 'touch' || lastTouchActivation &&
+          performance.now() - lastTouchActivation.time < 700 &&
+          Math.hypot(event.clientX - lastTouchActivation.x, event.clientY - lastTouchActivation.y) < 3) return;
+        const nearest = projectAt(event.clientX, event.clientY);
+        if (nearest) showPanel('project', nearest.id);
+      });
       control.addEventListener('focus', () => {
         if (mapAnimating || navigationActive || !control.matches(':focus-visible') || !item.screen) return;
         pointerKind = 'keyboard';
@@ -473,32 +487,18 @@
   }
 
   function updateProjectInfo() {
-    // The footer and the photo share the same visible preview state.
-    let item = projects.find(project => project.previewActive && !project.preview.hidden);
-    if (item) {
-      lastPreviewProject = item.id;
-      if (drawerOpen && panelMode === 'project' && selectedProject !== item.id) {
-        selectedProject = item.id;
-        history.replaceState(null, '', panelHash('project', item.id));
-        renderPanel();
-      }
-    } else if (drawerOpen && panelMode === 'project') item = projects.find(project => project.id === selectedProject);
-    else if (!drawerOpen && drawer.matches(':hover')) item = projects.find(project => project.id === lastPreviewProject);
-    for (const project of projects) {
-      if (project.preview) project.preview.classList.toggle('is-active', project === item);
-    }
+    const preview = projects.find(project => project.previewActive && !project.preview.hidden);
+    if (preview) lastPreviewProject = preview.id;
+    const item = !drawerOpen ? preview || (drawer.matches(':hover') && projects.find(project => project.id === lastPreviewProject)) : null;
+    for (const project of projects) project.preview?.classList.toggle('is-active', project === preview);
     info.hidden = !item;
-    drawerLabel.hidden = !drawerOpen || !!item;
-    if (!item) {
-      delete info.dataset.project;
-      return;
-    }
+    drawerLabel.hidden = !drawerOpen;
+    if (!item) { delete info.dataset.project; return; }
     if (info.dataset.project === item.id && info.dataset.language === language) return;
-    info.dataset.project = item.id;
-    info.dataset.language = language;
+    info.dataset.project = item.id; info.dataset.language = language;
     info.setAttribute('aria-label', `${panelText().viewProject}: ${item.title}`);
-    infoTitle.textContent = item.title;
-    infoCategory.textContent = item.category[language];
+    selectionText(infoTitle, item.title);
+    selectionText(infoCategory, item.category[language]);
   }
 
   function scheduleProjects() {
@@ -597,6 +597,7 @@
       if (active && !item.previewActive) item.preview.hidden = !placePreview(item);
       else if (!active) item.preview.hidden = true;
       item.previewActive = active;
+      item.element.classList.toggle('is-selected', drawerOpen && panelMode === 'project' && selectedProject === item.id);
       item.control.setAttribute('aria-expanded', String(active || drawerOpen && panelMode === 'project' && selectedProject === item.id));
     }
     updateProjectInfo();
@@ -611,25 +612,32 @@
   });
   map.addEventListener('pointercancel', hideMagnification);
   map.addEventListener('pointerup', event => {
-    if (event.pointerType === 'touch' && pinnedProject && !navigationActive) showPanel('project', pinnedProject);
-    else if (event.pointerType !== 'mouse' && !pinnedProject) hideMagnification();
+    if (event.pointerType === 'touch') {
+      const id = pinnedProject;
+      const isTap = tapOrigin && Math.hypot(event.clientX - tapOrigin[0], event.clientY - tapOrigin[1]) < 10;
+      lastTouchActivation = { x: event.clientX, y: event.clientY, time: performance.now() };
+      tapOrigin = null;
+      if (isTap && id && !navigationActive) showPanel('project', id);
+      else if (!pinnedProject) hideMagnification();
+    } else if (event.pointerType !== 'mouse' && !pinnedProject) hideMagnification();
   });
+
   window.addEventListener('blur', hideMagnification);
   document.querySelector('.site-header').addEventListener('pointerenter', hideMagnification);
-  toggle.addEventListener('pointerenter', hideMagnification);
   drawer.addEventListener('pointerenter', () => { hideMagnification(); updateProjectInfo(); });
   drawer.addEventListener('pointerleave', updateProjectInfo);
   languageSwitch.addEventListener('pointerenter', hideMagnification);
 
   function setLanguage(next, remember = true) {
     if (!messages[next]) return;
+    const previousScroll = panelBody.scrollTop;
+    const previousRange = Math.max(0, panelBody.scrollHeight - panelBody.clientHeight);
     language = next;
     const text = messages[language];
     root.lang = language;
     map.setAttribute('aria-label', text.map);
     document.getElementById('project-points').setAttribute('aria-label', text.projects);
     drawer.setAttribute('aria-label', text.panel);
-    toggle.setAttribute('aria-label', text[toggle.getAttribute('aria-expanded') === 'true' ? 'close' : 'open']);
     languageSwitch.setAttribute('aria-label', text.language);
     for (const button of languageButtons) {
       const selected = button.dataset.language === language;
@@ -641,9 +649,10 @@
       item.preview.alt = `${text.preview}: ${item.title}`;
     }
     renderPanel();
+    if (previousRange > 0) panelBody.scrollTop = previousScroll / previousRange * Math.max(0, panelBody.scrollHeight - panelBody.clientHeight);
     updateProjectInfo();
     updateLanguageUnderline();
-    document.getElementById('map-attribution').textContent = text.attribution;
+    setLinkText(document.getElementById('map-attribution'), text.attribution);
     status.textContent = text[mapLoadState === 'error' ? 'error' : 'loading'];
     if (remember) {
       try { localStorage.setItem('urquijoelg-language', language); } catch (_) {}
@@ -653,8 +662,10 @@
 
   function updateLanguageUnderline() {
     const selected = languageButtons.find(button => button.dataset.language === language);
-    languageSwitch.style.setProperty('--language-x', `${selected.offsetLeft}px`);
-    languageSwitch.style.setProperty('--language-width', `${selected.offsetWidth}px`);
+    const text = selected.querySelector('.link-text') || selected;
+    const box = text.getBoundingClientRect(), parent = languageSwitch.getBoundingClientRect();
+    languageSwitch.style.setProperty('--language-x', `${box.left - parent.left}px`);
+    languageSwitch.style.setProperty('--language-width', `${box.width}px`);
   }
 
   function smoothStep(value) {
@@ -664,9 +675,14 @@
 
   function updateDrawerSizes() {
     const safeBottom = parseFloat(getComputedStyle(drawer).paddingBottom) || 0;
-    drawerClosedHeight = 52 + safeBottom;
-    const fraction = drawerExpanded ? (window.innerWidth <= 600 ? 0.8 : 0.68) : (window.innerWidth <= 600 ? 0.55 : 0.25);
-    drawerOpenHeight = Math.max(drawerClosedHeight, window.innerHeight * fraction);
+    const height = window.innerHeight, mobile = window.innerWidth <= 600;
+    drawerClosedHeight = 56 + safeBottom;
+    const headerBottom = document.querySelector('.site-header').getBoundingClientRect().bottom;
+    const mapMinimum = Math.min(height - drawerClosedHeight, Math.max(120, headerBottom + 90));
+    const reading = panelMode === 'project' || panelMode === 'about';
+    const preferred = height * (reading ? (mobile ? 0.66 : 0.5) : (mobile ? 0.56 : panelMode === 'contact' ? 0.32 : 0.38));
+    const minimum = reading ? (mobile ? 340 : 300) : (mobile ? 300 : 220);
+    drawerOpenHeight = Math.max(drawerClosedHeight, Math.min(height - mapMinimum, Math.max(minimum, preferred)));
     root.style.setProperty('--drawer-closed-height', `${drawerClosedHeight}px`);
     root.style.setProperty('--drawer-open-height', `${drawerOpenHeight}px`);
   }
@@ -684,8 +700,33 @@
   function element(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
+    if (text !== undefined) {
+      if (className === 'link-text') selectionText(node, text);
+      else node.textContent = text;
+    }
     return node;
+  }
+
+  function selectionText(node, text) {
+    // Atomic word spans keep the selection at one font-size high, independent
+    // of a font's built-in leading or the size of the surrounding hit target.
+    const parts = String(text).match(/\S+\s*|\s+/gu) || [];
+    node.replaceChildren(...parts.map(part => {
+      const fragment = document.createElement('span');
+      fragment.className = 'link-fragment';
+      fragment.textContent = part;
+      return fragment;
+    }));
+  }
+
+  function linkedText(text, className = '') {
+    const outer = element('span', className);
+    outer.append(element('span', 'link-text', text));
+    return outer;
+  }
+
+  function setLinkText(node, text) {
+    node.replaceChildren(element('span', 'link-text', text));
   }
 
   function panelText() { return portfolio.ui[language]; }
@@ -699,24 +740,22 @@
 
   function updatePanelChrome() {
     const text = panelText();
-    menuToggle.textContent = text.menu;
-    menuToggle.setAttribute('aria-expanded', String(drawerOpen && panelMode === 'menu'));
+    setLinkText(menuToggle, drawerOpen ? text.close : text.menu);
+    menuToggle.setAttribute('aria-expanded', String(drawerOpen));
     drawerContent.inert = !drawerOpen;
     drawerContent.setAttribute('aria-hidden', String(!drawerOpen));
-    panelExpand.hidden = !drawerOpen;
-    panelExpand.textContent = `${drawerExpanded ? text.reduce : text.expand} ${drawerExpanded ? '↙' : '↗'}`;
-    panelExpand.setAttribute('aria-expanded', String(drawerExpanded));
     panelNavigation.setAttribute('aria-label', text.navigation);
     drawer.setAttribute('aria-label', text[panelMode] || text.menu);
     for (const link of panelNavigation.querySelectorAll('[data-section]')) {
       const section = link.dataset.section;
-      link.textContent = text[section];
+      setLinkText(link, text[section]);
       if (section === panelMode || section === 'projects' && panelMode === 'project') link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
-    drawerLabel.textContent = panelMode === 'menu' ? text.selected : text[panelMode] || text.menu;
-    drawerLabel.hidden = !drawerOpen || !info.hidden;
-    viewerClose.textContent = `${text.closeImage} ×`;
+    drawerLabel.textContent = panelMode === 'menu' ? text.selected : panelMode === 'project' ? text.projects : text[panelMode] || text.menu;
+    drawerLabel.hidden = !drawerOpen;
+    setLinkText(viewerClose, `${text.closeImage} ×`);
+    panelBody.setAttribute('aria-label', drawerLabel.textContent);
     viewer.setAttribute('aria-label', text.viewImage);
   }
 
@@ -730,7 +769,7 @@
         const link = projectLink(item, 'project-card');
         const img = element('img'); img.src = item.image; img.alt = item.title;
         const caption = element('span', 'card-caption');
-        caption.append(element('span', 'card-number', String(index + 1).padStart(2, '0')), element('span', 'card-title', item.title));
+        caption.append(linkedText(String(index + 1).padStart(2, '0'), 'card-number'), linkedText(item.title, 'card-title'));
         link.append(img, caption); cards.append(link);
       });
       content.append(cards);
@@ -742,7 +781,7 @@
       projects.forEach((item, index) => {
         const row = element('li');
         const link = projectLink(item, 'project-index-link');
-        link.append(element('span', 'index-number', String(index + 1).padStart(2, '0')), element('span', 'index-title', item.title), element('span', 'index-category', item.category[language]), element('span', 'index-location', item.location), element('span', 'index-arrow', '↗'));
+        link.append(linkedText(String(index + 1).padStart(2, '0'), 'index-number'), linkedText(item.title, 'index-title'), linkedText(item.category[language], 'index-category'), linkedText(item.location, 'index-location'), linkedText('↗', 'index-arrow'));
         row.append(link); list.append(row);
       });
       content.append(list);
@@ -763,7 +802,7 @@
       content.append(element('h2', 'panel-heading', text.contact));
       const links = element('dl', 'contact-links');
       for (const [key, value, href] of [['email', portfolio.contact.email, `mailto:${portfolio.contact.email}`], ['instagram', `@${portfolio.contact.instagram}`, `https://www.instagram.com/${portfolio.contact.instagram}/`]]) {
-        const row = element('div'); const dd = element('dd'); const link = element('a', '', value); link.href = href;
+        const row = element('div'); const dd = element('dd'); const link = element('a'); setLinkText(link, value); link.href = href;
         if (key === 'instagram') { link.target = '_blank'; link.rel = 'noopener'; }
         dd.append(link); row.append(element('dt', 'detail-label', text[key]), dd); links.append(row);
       }
@@ -777,7 +816,7 @@
       const index = projects.indexOf(item);
       for (const [offset, label, arrow] of [[-1, text.previous, '←'], [1, text.next, '→']]) {
         const other = projects[(index + offset + projects.length) % projects.length];
-        const link = projectLink(other, 'text-link'); link.textContent = `${arrow} ${other.title}`; link.setAttribute('aria-label', `${label}: ${other.title}`); projectNav.append(link);
+        const link = projectLink(other, 'text-link'); setLinkText(link, `${arrow} ${other.title}`); link.setAttribute('aria-label', `${label}: ${other.title}`); projectNav.append(link);
       }
       details.append(projectNav);
       const gallery = element('div', 'project-gallery');
@@ -785,8 +824,8 @@
         const figure = element('figure'); const button = element('button', 'gallery-open'); button.type = 'button';
         button.setAttribute('aria-label', `${text.viewImage}: ${item.title}`);
         const img = element('img'); img.src = image.src; img.alt = item.title; img.decoding = 'async';
-        button.append(img); button.addEventListener('click', () => openImage(item, index));
-        figure.append(button, element('figcaption', '', `${text.image} ${String(index + 1).padStart(2, '0')} / ${String(item.images.length).padStart(2, '0')}  ↗`)); gallery.append(figure);
+        button.append(img, linkedText(`${text.viewImage} ↗`, 'gallery-caption')); button.addEventListener('click', () => openImage(item, index));
+        figure.append(button); gallery.append(figure);
       });
       content.append(details, gallery);
     }
@@ -798,51 +837,69 @@
   function panelHash(mode, id) { return mode === 'project' ? `#project/${id}` : mode === 'menu' ? '#menu' : `#${mode}`; }
 
   function showPanel(mode, id, historyMode = 'push') {
-    if (mode === 'project' && !projects.some(item => item.id === id)) return;
+    if (mode === 'project' && !projects.some(item => item.id === id)) { mode = 'map'; id = null; }
     if (historyMode) {
       const hash = panelHash(mode, id);
       if (location.hash !== hash) history[historyMode === 'replace' ? 'replaceState' : 'pushState'](null, '', hash);
     }
+    if (mode === 'project' && drawerOpen && panelMode === mode && selectedProject === id) { panelBody.focus({ preventScroll: true }); return; }
     if (mode === 'map') {
+      const restoreFocus = drawer.contains(document.activeElement);
+      if (!drawerOpen && roads.length && mapView.a !== 1) {
+        const from = visibleMapCamera(); stopNavigation(); mapView = new DOMMatrix(); animateMapCamera(from, ++drawerVersion);
+      }
       setDrawer(false); panelMode = 'menu'; selectedProject = null; resetProjects();
-      renderPanel(); updateProjectInfo(); return;
+      updatePanelChrome(); updateProjectInfo(); if (restoreFocus) menuToggle.focus({ preventScroll: true }); return;
     }
     panelMode = mode;
     if (id) { selectedProject = id; lastPreviewProject = id; }
     resetProjects();
-    renderPanel(); setDrawer(true); updateProjectInfo(); updatePanelChrome();
+    renderPanel(); setDrawer(true); updateProjectInfo(); updatePanelChrome(); panelBody.focus({ preventScroll: true });
   }
 
   function routeFromLocation() {
-    const [mode, id] = location.hash.slice(1).split('/');
-    if (['menu', 'projects', 'about', 'contact', 'project'].includes(mode)) showPanel(mode, id, false);
-    else showPanel('map', null, false);
+    const [mode, id, image, number] = location.hash.slice(1).split('/');
+    if (viewer.open) viewer.close();
+    if (mode === 'project' && projects.some(item => item.id === id)) {
+      showPanel(mode, id, false);
+      const item = projects.find(item => item.id === id);
+      if (image === 'image') {
+        const index = Number(number) - 1;
+        if (Number.isInteger(index) && item.images[index]) openImage(item, index, true);
+        else history.replaceState(null, '', panelHash('project', id));
+      }
+    } else if (['menu', 'projects', 'about', 'contact'].includes(mode)) showPanel(mode, null, false);
+    else {
+      if (mode && mode !== 'map') history.replaceState(null, '', '#map');
+      showPanel('map', null, false);
+    }
   }
 
-  function openImage(item, index) {
+  function openImage(item, index, fromRoute = false) {
+    if (!fromRoute) history.pushState({ portfolioImage: true }, '', `#project/${item.id}/image/${index + 1}`);
     viewerImage.src = item.images[index].src;
     viewerImage.alt = item.title;
     viewerCaption.textContent = `${item.title} — ${item.category[language]}`;
-    viewer.showModal(); viewerClose.focus();
+    if (!viewer.open) viewer.showModal();
+    viewerClose.focus();
+  }
+
+  function closeImage() {
+    viewer.close();
+    if (location.hash.includes('/image/')) {
+      if (history.state?.portfolioImage) history.back();
+      else history.replaceState(null, '', `#project/${selectedProject}`);
+    }
   }
 
   function initializePanels() {
+    document.querySelectorAll('.link-text').forEach(node => selectionText(node, node.textContent));
     menuToggle.addEventListener('click', () => {
-      if (drawerOpen && panelMode === 'menu') showPanel('map'); else showPanel('menu');
+      showPanel(drawerOpen ? 'map' : 'menu');
     });
     info.addEventListener('click', () => {
       const id = info.dataset.project || lastPreviewProject;
       if (id) showPanel('project', id);
-    });
-    panelExpand.addEventListener('click', () => {
-      const from = visibleMapCamera();
-      stopNavigation();
-      mapView = new DOMMatrix();
-      drawerExpanded = !drawerExpanded;
-      updateDrawerSizes();
-      const version = ++drawerVersion;
-      resetProjects(); animateMapCamera(from, version);
-      updatePanelChrome(); updateProjectInfo();
     });
     drawer.addEventListener('click', event => {
       const link = event.target.closest('a[data-section], a[data-project-link]');
@@ -852,8 +909,9 @@
       else showPanel(link.dataset.section);
     });
     document.querySelector('.site-header a').addEventListener('click', event => { event.preventDefault(); showPanel('map'); });
-    viewerClose.addEventListener('click', () => viewer.close());
-    viewer.addEventListener('click', event => { if (event.target === viewer) viewer.close(); });
+    viewerClose.addEventListener('click', closeImage);
+    viewer.addEventListener('cancel', event => { event.preventDefault(); closeImage(); });
+    viewer.addEventListener('click', event => { if (event.target === viewer) closeImage(); });
     window.addEventListener('hashchange', routeFromLocation);
     renderPanel();
   }
@@ -1061,16 +1119,16 @@
   }
 
   function setDrawer(open) {
-    if (drawerOpen === open) return;
     const from = visibleMapCamera();
+    const oldHeight = drawerOpenHeight;
+    updateDrawerSizes();
+    if (drawerOpen === open && (!open || Math.abs(oldHeight - drawerOpenHeight) < 0.5)) { updatePanelChrome(); return; }
     stopNavigation();
     mapView = new DOMMatrix();
     const version = ++drawerVersion;
     clearTimeout(drawerCloseTimer);
     drawerOpen = open;
     drawerClosing = !open;
-    toggle.setAttribute('aria-expanded', String(open));
-    toggle.setAttribute('aria-label', messages[language][open ? 'close' : 'open']);
     resetProjects();
     animateMapCamera(from, version);
     drawer.classList.toggle('is-open', open);
@@ -1081,11 +1139,6 @@
       else drawerCloseTimer = setTimeout(finishDrawerClose, 650);
     }
   }
-  toggle.addEventListener('click', () => {
-    if (drawerOpen) showPanel('map');
-    else if (lastPreviewProject) showPanel('project', lastPreviewProject);
-    else showPanel('menu');
-  });
   drawer.addEventListener('transitionend', event => {
     if (event.target === drawer && event.propertyName === 'transform') finishDrawerClose();
   });
@@ -1093,7 +1146,7 @@
     if (event.key !== 'Escape' || viewer.open) return;
     if (document.activeElement?.classList.contains('project-control')) document.activeElement.blur();
     resetProjects();
-    if (drawerOpen) { showPanel('map'); toggle.focus({ preventScroll: true }); }
+    if (drawerOpen) { showPanel('map'); menuToggle.focus({ preventScroll: true }); }
   });
   window.addEventListener('resize', () => {
     ++drawerVersion;
