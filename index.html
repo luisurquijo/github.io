@@ -11,12 +11,13 @@
   <link rel="shortcut icon" href="/favicon.ico">
   <link rel="preconnect" href="https://use.typekit.net" crossorigin>
   <link rel="stylesheet" href="https://use.typekit.net/jwq6bxx.css">
-  <link rel="stylesheet" href="./style.css?v=map-navigation-12">
-  <script src="./main.js?v=map-navigation-12" defer></script>
+  <link rel="stylesheet" href="./style.css?v=portfolio-panels-12">
+  <script src="./content.js?v=portfolio-panels-12" defer></script>
+  <script src="./main.js?v=portfolio-panels-12" defer></script>
 </head>
 <body>
   <header class="site-header">
-    <h1><a href="./">luis urquijo elguezabal</a></h1>
+    <h1><a href="#map">luis urquijo elguezabal</a></h1>
   </header>
 
   <nav id="language-switch" class="language-switch" aria-label="Language">
@@ -32,9 +33,23 @@
   </main>
 
   <section id="bottom-drawer" class="bottom-drawer" aria-label="Project panel">
-    <div id="project-info" class="project-info" aria-live="polite" hidden>
-      <p id="project-title" class="project-title"></p>
-      <p id="project-category" class="project-category"></p>
+    <div class="drawer-toolbar">
+      <button id="menu-toggle" class="text-button menu-toggle" type="button" aria-controls="drawer-content" aria-expanded="false">menu</button>
+      <span id="drawer-label" class="drawer-label" hidden></span>
+      <button id="project-info" class="project-info text-button" type="button" aria-live="polite" hidden>
+        <span id="project-title" class="project-title"></span>
+        <span id="project-category" class="project-category"></span>
+      </button>
+      <button id="panel-expand" class="text-button panel-expand" type="button" hidden>expand</button>
+    </div>
+    <div id="drawer-content" class="drawer-content" inert aria-hidden="true">
+      <nav id="panel-navigation" class="panel-navigation" aria-label="Main navigation">
+        <a href="#map" data-section="map">map</a>
+        <a href="#projects" data-section="projects">project index</a>
+        <a href="#about" data-section="about">about</a>
+        <a href="#contact" data-section="contact">contact</a>
+      </nav>
+      <div id="panel-body" class="panel-body" tabindex="-1"></div>
     </div>
     <button id="drawer-toggle" class="drawer-toggle" type="button"
       aria-expanded="false" aria-controls="bottom-drawer" aria-label="Open panel">
@@ -46,5 +61,10 @@
       <a href="https://download.geofabrik.de/north-america/mexico.html" target="_blank" rel="noopener">Geofabrik</a>
     </footer>
   </section>
+  <dialog id="image-viewer" class="image-viewer" aria-label="Project image">
+    <button id="viewer-close" class="text-button viewer-close" type="button">close</button>
+    <img id="viewer-image" alt="">
+    <p id="viewer-caption"></p>
+  </dialog>
 </body>
 </html>

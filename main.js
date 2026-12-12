@@ -23,6 +23,22 @@
     { id: 'rio-amazonas', title: 'rio amazonas 132', image: './assets/rio-amazonas-132.webp', aspect: 2048 / 1441, category: { en: 'Multifamily Housing', es: 'Vivienda multifamiliar' }, latitude: 25 + 39 / 60 + 37.3 / 3600,
       longitude: -(100 + 21 / 60 + 56.6 / 3600), coordinates: '25°39′37.3″N 100°21′56.6″W' }
   ];
+  const portfolio = window.portfolioContent;
+  for (const item of projects) Object.assign(item, portfolio.projects[item.id], { images: [{ src: item.image }] });
+  const menuToggle = document.getElementById('menu-toggle');
+  const drawerLabel = document.getElementById('drawer-label');
+  const drawerContent = document.getElementById('drawer-content');
+  const panelNavigation = document.getElementById('panel-navigation');
+  const panelBody = document.getElementById('panel-body');
+  const panelExpand = document.getElementById('panel-expand');
+  const viewer = document.getElementById('image-viewer');
+  const viewerImage = document.getElementById('viewer-image');
+  const viewerCaption = document.getElementById('viewer-caption');
+  const viewerClose = document.getElementById('viewer-close');
+  let panelMode = 'menu';
+  let selectedProject = null;
+  let lastPreviewProject = null;
+  let drawerExpanded = false;
   let projectFrame = 0;
   let pinnedProject = null;
   let lensPatch = null;
@@ -437,14 +453,8 @@
       control.className = 'project-control';
       control.type = 'button';
       control.setAttribute('aria-expanded', 'false');
-      control.addEventListener('click', event => {
-        if (event.detail !== 0) return;
-        pinnedProject = pinnedProject === item.id ? null : item.id;
-        pointer = [...item.screen];
-        pointerKind = 'keyboard';
-        setDistortionTarget(pinnedProject ? 1 : 0);
-        updateProjectInfo();
-      });
+      control.setAttribute('aria-controls', 'drawer-content');
+      control.addEventListener('click', () => showPanel('project', item.id));
       control.addEventListener('focus', () => {
         if (mapAnimating || navigationActive || !control.matches(':focus-visible') || !item.screen) return;
         pointerKind = 'keyboard';
@@ -464,11 +474,21 @@
 
   function updateProjectInfo() {
     // The footer and the photo share the same visible preview state.
-    const item = projects.find(project => project.previewActive && !project.preview.hidden);
+    let item = projects.find(project => project.previewActive && !project.preview.hidden);
+    if (item) {
+      lastPreviewProject = item.id;
+      if (drawerOpen && panelMode === 'project' && selectedProject !== item.id) {
+        selectedProject = item.id;
+        history.replaceState(null, '', panelHash('project', item.id));
+        renderPanel();
+      }
+    } else if (drawerOpen && panelMode === 'project') item = projects.find(project => project.id === selectedProject);
+    else if (!drawerOpen && drawer.matches(':hover')) item = projects.find(project => project.id === lastPreviewProject);
     for (const project of projects) {
       if (project.preview) project.preview.classList.toggle('is-active', project === item);
     }
     info.hidden = !item;
+    drawerLabel.hidden = !drawerOpen || !!item;
     if (!item) {
       delete info.dataset.project;
       return;
@@ -476,6 +496,7 @@
     if (info.dataset.project === item.id && info.dataset.language === language) return;
     info.dataset.project = item.id;
     info.dataset.language = language;
+    info.setAttribute('aria-label', `${panelText().viewProject}: ${item.title}`);
     infoTitle.textContent = item.title;
     infoCategory.textContent = item.category[language];
   }
@@ -576,7 +597,7 @@
       if (active && !item.previewActive) item.preview.hidden = !placePreview(item);
       else if (!active) item.preview.hidden = true;
       item.previewActive = active;
-      item.control.setAttribute('aria-expanded', String(active));
+      item.control.setAttribute('aria-expanded', String(active || drawerOpen && panelMode === 'project' && selectedProject === item.id));
     }
     updateProjectInfo();
   }
@@ -590,12 +611,14 @@
   });
   map.addEventListener('pointercancel', hideMagnification);
   map.addEventListener('pointerup', event => {
-    if (event.pointerType !== 'mouse' && !pinnedProject) hideMagnification();
+    if (event.pointerType === 'touch' && pinnedProject && !navigationActive) showPanel('project', pinnedProject);
+    else if (event.pointerType !== 'mouse' && !pinnedProject) hideMagnification();
   });
   window.addEventListener('blur', hideMagnification);
   document.querySelector('.site-header').addEventListener('pointerenter', hideMagnification);
   toggle.addEventListener('pointerenter', hideMagnification);
-  drawer.addEventListener('pointerenter', hideMagnification);
+  drawer.addEventListener('pointerenter', () => { hideMagnification(); updateProjectInfo(); });
+  drawer.addEventListener('pointerleave', updateProjectInfo);
   languageSwitch.addEventListener('pointerenter', hideMagnification);
 
   function setLanguage(next, remember = true) {
@@ -617,6 +640,7 @@
       item.control.setAttribute('aria-label', `${item.title}, ${item.category[language]}`);
       item.preview.alt = `${text.preview}: ${item.title}`;
     }
+    renderPanel();
     updateProjectInfo();
     updateLanguageUnderline();
     document.getElementById('map-attribution').textContent = text.attribution;
@@ -641,7 +665,8 @@
   function updateDrawerSizes() {
     const safeBottom = parseFloat(getComputedStyle(drawer).paddingBottom) || 0;
     drawerClosedHeight = 52 + safeBottom;
-    drawerOpenHeight = Math.max(drawerClosedHeight, window.innerHeight * 0.25);
+    const fraction = drawerExpanded ? (window.innerWidth <= 600 ? 0.8 : 0.68) : (window.innerWidth <= 600 ? 0.55 : 0.25);
+    drawerOpenHeight = Math.max(drawerClosedHeight, window.innerHeight * fraction);
     root.style.setProperty('--drawer-closed-height', `${drawerClosedHeight}px`);
     root.style.setProperty('--drawer-open-height', `${drawerOpenHeight}px`);
   }
@@ -654,6 +679,183 @@
       item.previewActive = false;
     }
     updateProjectInfo();
+  }
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function panelText() { return portfolio.ui[language]; }
+
+  function projectLink(item, className) {
+    const link = element('a', className);
+    link.href = `#project/${item.id}`;
+    link.dataset.projectLink = item.id;
+    return link;
+  }
+
+  function updatePanelChrome() {
+    const text = panelText();
+    menuToggle.textContent = text.menu;
+    menuToggle.setAttribute('aria-expanded', String(drawerOpen && panelMode === 'menu'));
+    drawerContent.inert = !drawerOpen;
+    drawerContent.setAttribute('aria-hidden', String(!drawerOpen));
+    panelExpand.hidden = !drawerOpen;
+    panelExpand.textContent = `${drawerExpanded ? text.reduce : text.expand} ${drawerExpanded ? '↙' : '↗'}`;
+    panelExpand.setAttribute('aria-expanded', String(drawerExpanded));
+    panelNavigation.setAttribute('aria-label', text.navigation);
+    drawer.setAttribute('aria-label', text[panelMode] || text.menu);
+    for (const link of panelNavigation.querySelectorAll('[data-section]')) {
+      const section = link.dataset.section;
+      link.textContent = text[section];
+      if (section === panelMode || section === 'projects' && panelMode === 'project') link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    drawerLabel.textContent = panelMode === 'menu' ? text.selected : text[panelMode] || text.menu;
+    drawerLabel.hidden = !drawerOpen || !info.hidden;
+    viewerClose.textContent = `${text.closeImage} ×`;
+    viewer.setAttribute('aria-label', text.viewImage);
+  }
+
+  function renderPanel() {
+    const text = panelText();
+    const content = element('div', `panel-page panel-page--${panelMode}`);
+    if (panelMode === 'menu') {
+      content.append(element('h2', 'panel-heading', text.selected));
+      const cards = element('div', 'project-cards');
+      projects.forEach((item, index) => {
+        const link = projectLink(item, 'project-card');
+        const img = element('img'); img.src = item.image; img.alt = item.title;
+        const caption = element('span', 'card-caption');
+        caption.append(element('span', 'card-number', String(index + 1).padStart(2, '0')), element('span', 'card-title', item.title));
+        link.append(img, caption); cards.append(link);
+      });
+      content.append(cards);
+    } else if (panelMode === 'projects') {
+      const heading = element('div', 'index-heading');
+      heading.append(element('h2', 'panel-heading', text.projects), element('span', 'index-count', String(projects.length).padStart(2, '0')));
+      content.append(heading);
+      const list = element('ol', 'project-index');
+      projects.forEach((item, index) => {
+        const row = element('li');
+        const link = projectLink(item, 'project-index-link');
+        link.append(element('span', 'index-number', String(index + 1).padStart(2, '0')), element('span', 'index-title', item.title), element('span', 'index-category', item.category[language]), element('span', 'index-location', item.location), element('span', 'index-arrow', '↗'));
+        row.append(link); list.append(row);
+      });
+      content.append(list);
+    } else if (panelMode === 'about') {
+      const about = portfolio.about[language];
+      const intro = element('div', 'about-intro');
+      intro.append(element('h2', 'panel-heading', text.aboutTitle));
+      for (const paragraph of about.intro) intro.append(element('p', '', paragraph));
+      const profile = element('div', 'about-profile');
+      const facts = element('dl', 'profile-facts');
+      for (const fact of about.facts) {
+        const row = element('div'); row.append(element('dt', '', fact.label), element('dd', '', fact.value)); facts.append(row);
+      }
+      const experience = element('div', 'about-experience');
+      experience.append(element('h3', 'detail-label', text.experience), element('p', 'experience-title', about.experience.title), element('p', 'experience-period', about.experience.period), element('p', '', about.experience.text));
+      profile.append(facts, experience); content.append(intro, profile);
+    } else if (panelMode === 'contact') {
+      content.append(element('h2', 'panel-heading', text.contact));
+      const links = element('dl', 'contact-links');
+      for (const [key, value, href] of [['email', portfolio.contact.email, `mailto:${portfolio.contact.email}`], ['instagram', `@${portfolio.contact.instagram}`, `https://www.instagram.com/${portfolio.contact.instagram}/`]]) {
+        const row = element('div'); const dd = element('dd'); const link = element('a', '', value); link.href = href;
+        if (key === 'instagram') { link.target = '_blank'; link.rel = 'noopener'; }
+        dd.append(link); row.append(element('dt', 'detail-label', text[key]), dd); links.append(row);
+      }
+      content.append(links, element('p', 'contact-intro', text.contactIntro));
+    } else if (panelMode === 'project') {
+      const item = projects.find(projectItem => projectItem.id === selectedProject) || projects[0];
+      const details = element('div', 'project-details');
+      details.append(element('h2', 'panel-heading', item.title), element('p', 'detail-category', item.category[language]), element('p', 'detail-location', item.location), element('p', 'detail-coordinates', item.coordinates));
+      for (const paragraph of item.description[language]) details.append(element('p', 'project-description', paragraph));
+      const projectNav = element('nav', 'project-pagination'); projectNav.setAttribute('aria-label', text.projects);
+      const index = projects.indexOf(item);
+      for (const [offset, label, arrow] of [[-1, text.previous, '←'], [1, text.next, '→']]) {
+        const other = projects[(index + offset + projects.length) % projects.length];
+        const link = projectLink(other, 'text-link'); link.textContent = `${arrow} ${other.title}`; link.setAttribute('aria-label', `${label}: ${other.title}`); projectNav.append(link);
+      }
+      details.append(projectNav);
+      const gallery = element('div', 'project-gallery');
+      item.images.forEach((image, index) => {
+        const figure = element('figure'); const button = element('button', 'gallery-open'); button.type = 'button';
+        button.setAttribute('aria-label', `${text.viewImage}: ${item.title}`);
+        const img = element('img'); img.src = image.src; img.alt = item.title; img.decoding = 'async';
+        button.append(img); button.addEventListener('click', () => openImage(item, index));
+        figure.append(button, element('figcaption', '', `${text.image} ${String(index + 1).padStart(2, '0')} / ${String(item.images.length).padStart(2, '0')}  ↗`)); gallery.append(figure);
+      });
+      content.append(details, gallery);
+    }
+    panelBody.replaceChildren(content);
+    panelBody.scrollTop = 0;
+    updatePanelChrome();
+  }
+
+  function panelHash(mode, id) { return mode === 'project' ? `#project/${id}` : mode === 'menu' ? '#menu' : `#${mode}`; }
+
+  function showPanel(mode, id, historyMode = 'push') {
+    if (mode === 'project' && !projects.some(item => item.id === id)) return;
+    if (historyMode) {
+      const hash = panelHash(mode, id);
+      if (location.hash !== hash) history[historyMode === 'replace' ? 'replaceState' : 'pushState'](null, '', hash);
+    }
+    if (mode === 'map') {
+      setDrawer(false); panelMode = 'menu'; selectedProject = null; resetProjects();
+      renderPanel(); updateProjectInfo(); return;
+    }
+    panelMode = mode;
+    if (id) { selectedProject = id; lastPreviewProject = id; }
+    resetProjects();
+    renderPanel(); setDrawer(true); updateProjectInfo(); updatePanelChrome();
+  }
+
+  function routeFromLocation() {
+    const [mode, id] = location.hash.slice(1).split('/');
+    if (['menu', 'projects', 'about', 'contact', 'project'].includes(mode)) showPanel(mode, id, false);
+    else showPanel('map', null, false);
+  }
+
+  function openImage(item, index) {
+    viewerImage.src = item.images[index].src;
+    viewerImage.alt = item.title;
+    viewerCaption.textContent = `${item.title} — ${item.category[language]}`;
+    viewer.showModal(); viewerClose.focus();
+  }
+
+  function initializePanels() {
+    menuToggle.addEventListener('click', () => {
+      if (drawerOpen && panelMode === 'menu') showPanel('map'); else showPanel('menu');
+    });
+    info.addEventListener('click', () => {
+      const id = info.dataset.project || lastPreviewProject;
+      if (id) showPanel('project', id);
+    });
+    panelExpand.addEventListener('click', () => {
+      const from = visibleMapCamera();
+      stopNavigation();
+      mapView = new DOMMatrix();
+      drawerExpanded = !drawerExpanded;
+      updateDrawerSizes();
+      const version = ++drawerVersion;
+      resetProjects(); animateMapCamera(from, version);
+      updatePanelChrome(); updateProjectInfo();
+    });
+    drawer.addEventListener('click', event => {
+      const link = event.target.closest('a[data-section], a[data-project-link]');
+      if (!link) return;
+      event.preventDefault();
+      if (link.dataset.projectLink) showPanel('project', link.dataset.projectLink);
+      else showPanel(link.dataset.section);
+    });
+    document.querySelector('.site-header a').addEventListener('click', event => { event.preventDefault(); showPanel('map'); });
+    viewerClose.addEventListener('click', () => viewer.close());
+    viewer.addEventListener('click', event => { if (event.target === viewer) viewer.close(); });
+    window.addEventListener('hashchange', routeFromLocation);
+    renderPanel();
   }
 
   function cameraMatrix(screen) {
@@ -872,20 +1074,26 @@
     resetProjects();
     animateMapCamera(from, version);
     drawer.classList.toggle('is-open', open);
+    updatePanelChrome();
+    updateProjectInfo();
     if (!open) {
       if (reducedMotion.matches) finishDrawerClose();
       else drawerCloseTimer = setTimeout(finishDrawerClose, 650);
     }
   }
-  toggle.addEventListener('click', () => setDrawer(!drawerOpen));
+  toggle.addEventListener('click', () => {
+    if (drawerOpen) showPanel('map');
+    else if (lastPreviewProject) showPanel('project', lastPreviewProject);
+    else showPanel('menu');
+  });
   drawer.addEventListener('transitionend', event => {
     if (event.target === drawer && event.propertyName === 'transform') finishDrawerClose();
   });
   document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || viewer.open) return;
     if (document.activeElement?.classList.contains('project-control')) document.activeElement.blur();
     resetProjects();
-    if (drawerOpen) { setDrawer(false); toggle.focus({ preventScroll: true }); }
+    if (drawerOpen) { showPanel('map'); toggle.focus({ preventScroll: true }); }
   });
   window.addEventListener('resize', () => {
     ++drawerVersion;
@@ -939,11 +1147,13 @@
   }
   updateDrawerSizes();
   initializeProjects();
+  initializePanels();
   let savedLanguage = 'en';
   try { savedLanguage = localStorage.getItem('urquijoelg-language') || 'en'; } catch (_) {}
   setLanguage(messages[savedLanguage] ? savedLanguage : 'en', false);
   document.fonts.ready.then(() => {
     updateLanguageUnderline();
   });
+  routeFromLocation();
   loadMap();
 })();
