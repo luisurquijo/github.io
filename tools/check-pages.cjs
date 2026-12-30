@@ -28,7 +28,12 @@ for (const [url,language,mode,id] of routes) {
   const structured = JSON.parse(html.match(/<script id="site-structured-data"[^>]*>(.*?)<\/script>/s)[1]);
   assert.equal(structured['@graph'][0].name,'Luis Urquijo Elguezabal');
   for (const code of ['en','es','x-default']) assert(html.includes(`hreflang="${code}" href="${pages.origin}${pages.path(mode,id,code==='x-default'?'en':code)}"`));
-  if (mode === 'about') assert(html.includes(`<p>${pages.escape(data.about[language].intro[0])}</p>`));
+  if (mode === 'about') {
+    assert(html.includes(`<p>${pages.escape(data.about[language].intro[0])}</p>`));
+    assert(!html.includes('about-experience'));
+    assert(!html.includes('Rolando Girodengo'));
+    assert(!Object.hasOwn(data.about[language], 'experience'));
+  }
   if (mode === 'project') {
     assert(html.includes(`<p class="project-description">${pages.escape(data.projects[id].description[language][0])}</p>`));
     assert.equal((html.match(/data-image-index="/g)||[]).length,data.projects[id].images.length);

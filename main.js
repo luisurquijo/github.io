@@ -707,6 +707,7 @@
     }
     renderPanel(true);
     if (previousRange > 0) panelBody.scrollTop = previousScroll / previousRange * Math.max(0, panelBody.scrollHeight - panelBody.clientHeight);
+    if (drawerOpen) setDrawer(true);
     updateProjectInfo();
     updateLanguageUnderline();
     setLinkText(document.getElementById('map-attribution'), text.attribution);
@@ -745,9 +746,33 @@
     const minimum = mobile ? 340 : 360;
     const optionBoxes = [...panelNavigation.children].map(link => link.getBoundingClientRect());
     const optionsHeight = Math.max(...optionBoxes.map(box => box.bottom)) - Math.min(...optionBoxes.map(box => box.top));
-    const desiredHeight = panelMode === 'menu'
-      ? 56 + optionsHeight + Math.max(16, safeBottom)
-      : Math.max(minimum, preferred);
+    let desiredHeight;
+    if (panelMode === 'menu') {
+      desiredHeight = 56 + optionsHeight + Math.max(16, safeBottom);
+    } else if (panelMode === 'project') {
+      desiredHeight = Math.max(mobile ? 420 : minimum, preferred);
+    } else {
+      // Measure natural content without the page's full-height minimum. This
+      // prevents the current sheet height feeding back into its next size.
+      const page = panelBody.querySelector('.panel-page');
+      let contentHeight = 0;
+      if (page && panelBody.clientWidth) {
+        const probe = page.cloneNode(true);
+        probe.setAttribute('aria-hidden', 'true');
+        probe.inert = true;
+        Object.assign(probe.style, { position: 'fixed', visibility: 'hidden',
+          pointerEvents: 'none', width: `${panelBody.clientWidth}px`,
+          minHeight: '0', height: 'auto', left: '0', top: '0' });
+        panelBody.append(probe);
+        contentHeight = probe.getBoundingClientRect().height;
+        probe.remove();
+      }
+      const horizontalNavigation = getComputedStyle(panelNavigation).flexDirection === 'row';
+      const navigationSpace = horizontalNavigation ? optionsHeight + 8 : 0;
+      const contentSpace = horizontalNavigation ? contentHeight : Math.max(contentHeight, optionsHeight);
+      const naturalHeight = 56 + navigationSpace + Math.ceil(contentSpace) + Math.max(16, safeBottom);
+      desiredHeight = Math.min(Math.max(minimum, preferred), Math.max(mobile ? 240 : 280, naturalHeight));
+    }
     drawerOpenHeight = Math.max(drawerClosedHeight, Math.min(height - mapMinimum, desiredHeight));
     root.style.setProperty('--drawer-closed-height', `${drawerClosedHeight}px`);
     root.style.setProperty('--drawer-open-height', `${drawerOpenHeight}px`);
@@ -946,13 +971,13 @@
     lastLocationKey = location.pathname + location.search + location.hash;
   }
 
-  function showPanel(mode, id, historyMode = 'push') {
+  function showPanel(mode, id, historyMode = 'push', focusContent = true) {
     if (mode === 'project' && !projects.some(item => item.id === id)) { mode = 'map'; id = null; }
     if (historyMode) {
       writeLocation(pages.url(mode, id, language), historyMode);
     }
     if (drawerOpen && panelMode === mode && (mode !== 'project' || selectedProject === id)) {
-      panelBody.focus({ preventScroll: true }); return;
+      if (focusContent) panelBody.focus({ preventScroll: true }); return;
     }
     if (mode === 'map') {
       const restoreFocus = drawer.contains(document.activeElement);
@@ -966,19 +991,20 @@
     if (id) selectedProject = id;
     resetProjects();
     renderPanel(); setDrawer(true); updateProjectInfo(); updatePanelChrome();
-    (mode === 'menu' ? panelNavigation.querySelector('a') : panelBody).focus({ preventScroll: true });
+    if (focusContent) (mode === 'menu' ? panelNavigation.querySelector('a') : panelBody).focus({ preventScroll: true });
   }
 
   function routeFromLocation() {
     const key = location.pathname + location.search + location.hash;
     if (key === lastLocationKey) return;
+    const moveFocus = lastLocationKey !== '';
     const route = pages.readRoute(location);
     if (viewer.open) { viewer.close(); activeImage = null; }
     if (route.language !== language) setLanguage(route.language, false);
     if (route.legacy || location.pathname.endsWith('index.html')) {
       writeLocation(pages.url(route.mode, route.id, route.language, route.image), 'replace');
     }
-    showPanel(route.mode, route.id, false);
+    showPanel(route.mode, route.id, false, moveFocus);
     if (route.mode === 'project' && route.image !== null) openImage(projects.find(item => item.id === route.id), route.image, true);
     lastLocationKey = location.pathname + location.search + location.hash;
   }
@@ -1406,6 +1432,7 @@
   initializePanels();
   setLanguage(initialRoute.language, false);
   document.fonts.ready.then(() => {
+    if (drawerOpen) setDrawer(true);
     updateLanguageUnderline();
   });
   routeFromLocation();

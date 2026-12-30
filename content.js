@@ -290,12 +290,7 @@ window.portfolioContent = {
           "label": "languages",
           "value": "English / Spanish"
         }
-      ],
-      "experience": {
-        "title": "Arq. Rolando Girodengo",
-        "period": "June 2026 — present",
-        "role": "Intern"
-      }
+      ]
     },
     "es": {
       "intro": [
@@ -319,12 +314,7 @@ window.portfolioContent = {
           "label": "idiomas",
           "value": "Inglés / Español"
         }
-      ],
-      "experience": {
-        "title": "Arq. Rolando Girodengo",
-        "period": "Junio 2026 — presente",
-        "role": "Practicante"
-      }
+      ]
     }
   },
   "ui": {
@@ -354,7 +344,6 @@ window.portfolioContent = {
       "image": "image",
       "returnMap": "Return to map",
       "navigation": "Main navigation",
-      "experience": "experience",
       "current": "Current section",
       "year": "year",
       "area": "area",
@@ -390,7 +379,6 @@ window.portfolioContent = {
       "image": "imagen",
       "returnMap": "Volver al mapa",
       "navigation": "Navegación principal",
-      "experience": "experiencia",
       "current": "Sección actual",
       "year": "año",
       "area": "superficie",
